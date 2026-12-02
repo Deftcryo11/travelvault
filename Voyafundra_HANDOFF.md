@@ -284,3 +284,3654 @@ Every text file is reproduced **entirely** under its exact repository path; no c
 
 ### Exact textual file contents
 
+
+### SOURCE: `.github/workflows/verify.yml`
+
+Source Git blob: `c1e943d95edeb73cc47979ed8a9aaf632d47f44d` · 446 original UTF-8 bytes.
+
+````````yaml
+name: Voyafundra checks
+on:
+  push:
+  pull_request:
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: |
+          for file in *.js; do node --check "$file"; done
+      - name: Run static smoke tests
+        run: node --test tests/*.test.cjs
+````````
+
+### SOURCE: `app.js`
+
+Source Git blob: `1cb8f60b8c77620621a1697ce47e54ee2d68d13c` · 67728 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+/* ==========================================
+   TRAVELVAULT - APPLICATION CONFIGURATION
+========================================== */
+
+const STORAGE_KEY = "travelvault.trips.v1";
+const THEME_KEY = "travelvault-theme";
+
+const $ = (selector) => document.querySelector(selector);
+
+/* ==========================================
+   APPLICATION STATE
+========================================== */
+
+// Trips are loaded from Supabase after login.
+let trips = [];
+
+let selectedTripId = null;
+let currentView = "all";
+let toastTimer = null;
+
+// Cloud connection state.
+let cloudUserId = null;
+let cloudReady = false;
+
+// Used to invalidate operations after account changes.
+let cloudEpoch = 0;
+
+// Ensures cloud writes execute in order.
+let cloudWriteQueue = Promise.resolve();
+// Guard against refreshing or closing with pending/failed saves.
+let cloudWritesPending = 0;
+let cloudSaveError = null;
+// Last confirmed database version of each individual trip.
+let cloudTripVersions = new Map();
+// Server-generated integer revision provides an authoritative compare-and-swap.
+let cloudTripRevisions = new Map();
+// Failed changes remain visible until a successful retry of that trip.
+let cloudUnsavedTripIds = new Set();
+// Distinguishes successive saves for the same trip while writes are queued.
+let cloudTripSaveSequence = new Map();
+// Invalidates an in-flight refresh if a new local write is queued.
+let cloudWriteGeneration = 0;
+// Saved drafts are staged until the signed-in user explicitly reviews them.
+let cloudRecoveryPendingDrafts = [];
+let cloudRestoredDrafts = new Map();
+let cloudRecoveryStorageFaults = new Set();
+let cloudRecoveryReadError = null;
+
+/* ==========================================
+   GENERAL HELPERS
+========================================== */
+
+function num(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function formatCurrency(value, currency = "MVR") {
+  return `${currency} ${num(value).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function money(value) {
+  return formatCurrency(value, "MVR");
+}
+
+function usd(value) {
+  return formatCurrency(value, "USD");
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => {
+    const entities = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+
+    return entities[char];
+  });
+}
+
+function generateId() {
+  return (
+    globalThis.crypto?.randomUUID?.() ||
+    `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
+}
+
+function today() {
+  const date = new Date();
+
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function defaultStartMonth() {
+  return today().slice(0, 7);
+}
+
+function nextMonth(start, index) {
+  const [year, month] = start.split("-").map(Number);
+
+  const date = new Date(Date.UTC(year, month - 1 + index, 1));
+
+  return date.toLocaleDateString("en-GB", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function niceDate(value) {
+  if (!value) return "Date not set";
+
+  const date = new Date(`${value}T12:00:00`);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+/* ==========================================
+   SUPABASE CLOUD STORAGE
+========================================== */
+
+/**
+ * Return the currently selected trip.
+ */
+function getSelectedTrip() {
+  return trips.find((trip) => trip.id === selectedTripId);
+}
+
+/**
+ * Load a user's trips from Supabase.
+ *
+ * Important:
+ * This function never reads old LocalStorage trips.
+ */
+async function loadCloudTrips(user) {
+  const epoch = ++cloudEpoch;
+
+  cloudUserId = user.id;
+  cloudReady = false;
+  window.voyafundraUX?.setStatus("loading", "Loading your trips...");
+
+  // Immediately clear data from any previous account.
+  trips = [];
+  selectedTripId = null;
+  currentView = "all";
+
+  render();
+
+  const { data, error } = await supabaseClient
+    .from("trips")
+    .select("id, trip_data, updated_at, revision")
+    .eq("user_id", user.id)
+    .order("created_at", {
+      ascending: false,
+    });
+
+  // An account change occurred during loading.
+  if (epoch !== cloudEpoch) {
+    return false;
+  }
+
+  if (error) {
+    throw new Error(`Could not load trips: ${error.message}`);
+  }
+
+  trips = (data || [])
+    .filter((row) => row.trip_data && typeof row.trip_data === "object")
+    .map((row) => ({
+      ...row.trip_data,
+      id: row.id,
+    }));
+
+  cloudTripVersions = new Map((data || []).map((row) => [row.id, row.updated_at]));
+  cloudTripRevisions = new Map((data || []).map((row) => [row.id, row.revision]));
+  cloudUnsavedTripIds.clear();
+  cloudTripSaveSequence.clear();
+  cloudRestoredDrafts.clear();
+  cloudRecoveryStorageFaults.clear();
+  cloudRecoveryPendingDrafts = [];
+  cloudRecoveryReadError = null;
+  try {
+    cloudRecoveryPendingDrafts = window.voyafundraDrafts?.list(user.id) || [];
+  } catch (draftError) {
+    cloudRecoveryReadError = draftError;
+  }
+  cloudReady = true;
+  cloudSaveError = cloudRecoveryReadError;
+  window.voyafundraUX?.setStatus(
+    cloudRecoveryReadError || cloudRecoveryPendingDrafts.length ? "error" : "saved",
+    cloudRecoveryReadError
+      ? "Recovery storage could not be read — do not clear site data"
+      : cloudRecoveryPendingDrafts.length
+        ? "Saved drafts found — review before editing"
+        : "Trips up to date"
+  );
+
+  if (window.voyafundraV2?.load) {
+    await window.voyafundraV2.load(user.id);
+    if (epoch !== cloudEpoch) return false;
+  }
+  render();
+
+  return true;
+}
+
+/**
+ * Refresh the current user's trips without clearing existing data first.
+ * Read failures leave the dashboard intact; account transitions cancel refresh.
+ * Call only when there are no pending or failed local writes.
+ */
+async function refreshCloudTripsSafely(userId, options = {}) {
+  // Failed edits are never discarded by normal Refresh. The recovery panel
+  // requires explicit confirmation to opt into discarding local changes.
+  const discardUnsaved = options.discardUnsaved === true;
+  if (!cloudReady || !cloudUserId || cloudUserId !== userId ||
+      cloudWritesPending > 0 || cloudRecoveryPendingDrafts.length ||
+      cloudRecoveryReadError || window.voyafundraV2?.status().unconfirmed ||
+      (!discardUnsaved && (cloudSaveError || cloudUnsavedTripIds.size))) {
+    throw new Error("Finish or resolve unsaved changes before refreshing.");
+  }
+
+  const epoch = cloudEpoch;
+  const writeGeneration = cloudWriteGeneration;
+  const { data, error } = await supabaseClient
+    .from("trips")
+    .select("id, trip_data, updated_at, revision")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error(`Could not refresh trips: ${error.message}`);
+  if (epoch !== cloudEpoch || cloudUserId !== userId || !cloudReady) {
+    throw new Error("Your account session changed during refresh.");
+  }
+  if (cloudWritesPending > 0 || writeGeneration !== cloudWriteGeneration ||
+      (!discardUnsaved && (cloudSaveError || cloudUnsavedTripIds.size))) {
+    throw new Error("Trips changed while refreshing. Try again after saving.");
+  }
+
+  // If storage cleanup fails, keep the current local recovery copy intact.
+  if (discardUnsaved && window.voyafundraDrafts) {
+    for (const id of cloudUnsavedTripIds) {
+      window.voyafundraDrafts.forget(userId, id);
+    }
+  }
+  // Nothing in local memory is replaced unless the server read succeeded.
+  trips = (data || [])
+    .filter((row) => row.trip_data && typeof row.trip_data === "object")
+    .map((row) => ({ ...row.trip_data, id: row.id }));
+  cloudTripVersions = new Map((data || []).map((row) => [row.id, row.updated_at]));
+  cloudTripRevisions = new Map((data || []).map((row) => [row.id, row.revision]));
+
+  if (discardUnsaved) {
+    // The user reviewed the warning and explicitly discarded a *test* edit.
+    // Reset the old rejected queue only when all writes have finished.
+    cloudSaveError = null;
+    cloudUnsavedTripIds.clear();
+    cloudTripSaveSequence.clear();
+    cloudRestoredDrafts.clear();
+    cloudRecoveryStorageFaults.clear();
+    cloudWriteQueue = Promise.resolve();
+  }
+  selectedTripId = null;
+  currentView = "all";
+  await window.voyafundraV2?.load?.(userId);
+  render();
+  window.voyafundraUX?.setStatus("saved", "Trips refreshed from the cloud");
+  return true;
+}
+
+/**
+ * A private, on-demand export of unsaved local snapshots. Does not write
+ * the snapshots to browser storage or send them to any external service.
+ */
+function getCloudRecoverySnapshot() {
+  const unsaved = Array.from(cloudUnsavedTripIds).map((id) => {
+    const trip = trips.find((item) => item.id === id);
+    return trip
+      ? { action: "save", trip: JSON.parse(JSON.stringify(trip)) }
+      : { action: "delete", trip_id: id };
+  });
+  return {
+    format: "voyafundra-unsaved-drafts-v1",
+    created_at: new Date().toISOString(),
+    error: cloudSaveError?.message || null,
+    unsaved,
+  };
+}
+
+
+
+/**
+ * Explicit local restoration only. Nothing is written to Supabase here.
+ * Reuse the ORIGINAL cloud version token so stale drafts cannot silently
+ * overwrite newer cloud data when they are eventually resolved.
+ */
+function restoreSavedDraftsForReview() {
+  if (!cloudReady || !cloudUserId || cloudWritesPending ||
+      cloudRecoveryReadError) {
+    throw new Error("Finish loading and saving before restoring drafts.");
+  }
+  const saved = window.voyafundraDrafts?.list(cloudUserId) || [];
+  if (!saved.length) {
+    cloudRecoveryPendingDrafts = [];
+    return 0;
+  }
+  for (const draft of saved) {
+    if (draft.action !== "save" || !draft.trip || draft.trip.id !== draft.tripId) {
+      // Never replay deletion intentions automatically.
+      continue;
+    }
+    const local = JSON.parse(JSON.stringify(draft.trip));
+    const idx = trips.findIndex((item) => item.id === draft.tripId);
+    if (idx >= 0) trips[idx] = local;
+    else trips.unshift(local);
+    if (draft.baseVersion) cloudTripVersions.set(draft.tripId, draft.baseVersion);
+    else cloudTripVersions.delete(draft.tripId);
+    cloudRestoredDrafts.set(draft.tripId, { baseVersion: draft.baseVersion });
+    cloudUnsavedTripIds.add(draft.tripId);
+    cloudTripSaveSequence.set(draft.tripId, 1);
+  }
+  cloudRecoveryPendingDrafts = [];
+  if (cloudUnsavedTripIds.size) {
+    cloudSaveError = new Error("Recovered drafts require review before saving.");
+    window.voyafundraUX?.setStatus("error", "Recovered local edits — compare with cloud");
+  }
+  render();
+  return cloudUnsavedTripIds.size;
+}
+
+/** Discard staged recovery drafts without modifying any cloud trip. */
+function discardSavedDrafts() {
+  if (!cloudReady || !cloudUserId || cloudWritesPending) {
+    throw new Error("Finish loading and saving first.");
+  }
+  const saved = window.voyafundraDrafts?.list(cloudUserId) || [];
+  for (const draft of saved) {
+    window.voyafundraDrafts.forget(cloudUserId, draft.tripId, draft.token);
+  }
+  cloudRecoveryPendingDrafts = [];
+  cloudRecoveryReadError = null;
+  if (cloudUnsavedTripIds.size === 0) cloudSaveError = null;
+  window.voyafundraUX?.setStatus("saved", "Stored drafts discarded by request");
+  return saved.length;
+}
+
+/** No trip mutation can replace an unreviewed, older local recovery copy. */
+function canStartTripEdit(tripId = null) {
+  if (window.voyafundraBackup?.isBusy?.()) {
+    notify("Finish the backup restore before editing trips.");
+    return false;
+  }
+  if (cloudRecoveryPendingDrafts.length || cloudRecoveryReadError) {
+    notify("Please review saved recovery drafts before editing.");
+    window.voyafundraUX?.showDrafts?.();
+    return false;
+  }
+  if (tripId && cloudRestoredDrafts.has(tripId)) {
+    notify("Compare and resolve this recovered trip before editing it.");
+    window.voyafundraUX?.showRecovery?.();
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Clear all trip information from application memory.
+ *
+ * This is called when the user signs out.
+ * It does not delete anything from Supabase.
+ */
+function clearCloudTrips() {
+  cloudEpoch++;
+  window.voyafundraV2?.reset?.();
+
+  cloudUserId = null;
+  cloudReady = false;
+  cloudSaveError = null;
+  cloudTripVersions.clear();
+  cloudTripRevisions.clear();
+  cloudUnsavedTripIds.clear();
+  cloudTripSaveSequence.clear();
+  cloudRestoredDrafts.clear();
+  cloudRecoveryPendingDrafts = [];
+  cloudRecoveryStorageFaults.clear();
+  cloudRecoveryReadError = null;
+  window.voyafundraUX?.setStatus("loading", "Sign in to sync trips");
+
+  trips = [];
+  selectedTripId = null;
+  currentView = "all";
+
+  render();
+}
+
+/**
+ * Persist exactly one edited trip or explicit deletion. This must never
+ * infer deletions from the device's cached list of trip IDs.
+ *
+ * Existing records use the database-managed integer revision for atomic
+ * compare-and-swap. Another device's write increments the server revision,
+ * so a stale edit or deletion matches zero rows.
+ */
+function saveTrips(tripId, options = {}) {
+  if (!cloudReady || !cloudUserId || !tripId) {
+    notify("Sign in before saving changes.");
+    return false;
+  }
+  if (window.voyafundraBackup?.isBusy?.()) {
+    notify("Finish restoring the backup before editing trips.");
+    return false;
+  }
+  if (cloudRecoveryPendingDrafts.length || cloudRecoveryReadError) {
+    notify("Review saved recovery drafts before changing trips.");
+    window.voyafundraUX?.showDrafts?.();
+    return false;
+  }
+
+  const deleting = options.deleteTrip === true;
+  const trip = trips.find((item) => item.id === tripId);
+  if (!deleting && !trip) {
+    notify("Cannot save a trip that is no longer available.");
+    return false;
+  }
+  const snapshot = deleting ? null : JSON.parse(JSON.stringify(trip));
+  const userId = cloudUserId;
+  const epoch = cloudEpoch;
+  // Journal a snapshot synchronously before starting the network request.
+  // If browser storage fails, keep the unsaved warning and prevent unsafe
+  // automatic logout, rather than claiming we have a recoverable draft.
+  let draftToken = null;
+  if (!deleting && window.voyafundraDrafts) {
+    try {
+      draftToken = window.voyafundraDrafts.record(
+        userId, tripId, "save", snapshot, cloudTripVersions.get(tripId) ?? null
+      );
+      cloudRecoveryStorageFaults.delete(tripId);
+    } catch (draftError) {
+      cloudRecoveryStorageFaults.add(tripId);
+      notify("Local recovery failed: " + draftError.message +
+        " Keep this app open until the cloud save is confirmed.");
+    }
+  } else if (!deleting) {
+    cloudRecoveryStorageFaults.add(tripId);
+    notify("Local recovery is unavailable. Keep this app open until saved.");
+  }
+  cloudWritesPending += 1;
+  cloudWriteGeneration += 1;
+  cloudUnsavedTripIds.add(tripId);
+  const saveSequence = (cloudTripSaveSequence.get(tripId) || 0) + 1;
+  cloudTripSaveSequence.set(tripId, saveSequence);
+  window.voyafundraUX?.setStatus("saving", "Saving trip changes...");
+
+  // Each operation runs after earlier operations, and reads the confirmed
+  // version only when its own turn begins.
+  const write = cloudWriteQueue.catch(() => {}).then(async () => {
+    if (epoch !== cloudEpoch || userId !== cloudUserId) return;
+
+    const previous = cloudTripVersions.get(tripId);
+    const previousRevision = cloudTripRevisions.get(tripId);
+    let newVersion;
+    let newRevision;
+
+    if (deleting) {
+      if (!previous || !Number.isSafeInteger(previousRevision)) {
+        throw new Error("Trip revision is missing. Refresh before deleting.");
+      }
+      const { data, error } = await supabaseClient.from("trips")
+        .delete()
+        .eq("user_id", userId)
+        .eq("id", tripId)
+        .eq("revision", previousRevision)
+        .select("id");
+      if (error) throw error;
+      if (!data || data.length !== 1) {
+        throw new Error("Deletion blocked: this trip changed on another device.");
+      }
+    } else if (previous) {
+      // A guaranteed later timestamp ensures consecutive writes from this
+      // device do not retain an identical comparison token.
+      if (!Number.isSafeInteger(previousRevision)) {
+        throw new Error("Trip revision is missing. Refresh before saving.");
+      }
+      const { data, error } = await supabaseClient.from("trips")
+        .update({ trip_data: snapshot })
+        .eq("user_id", userId)
+        .eq("id", tripId)
+        .eq("revision", previousRevision)
+        .select("updated_at, revision");
+      if (error) throw error;
+      if (!data || data.length !== 1) {
+        throw new Error("Save blocked: this trip changed on another device.");
+      }
+      newVersion = data[0].updated_at;
+      newRevision = data[0].revision;
+    } else {
+      // INSERT rather than UPSERT: a concurrent new record cannot be
+      // silently overwritten if the same ID already exists.
+      const { data, error } = await supabaseClient.from("trips")
+        .insert({ id: tripId, user_id: userId, trip_data: snapshot })
+        .select("updated_at, revision");
+      if (error) throw error;
+      if (!data || data.length !== 1) {
+        throw new Error("Could not confirm the new trip was created.");
+      }
+      newVersion = data[0].updated_at;
+      newRevision = data[0].revision;
+    }
+
+    if (epoch !== cloudEpoch || userId !== cloudUserId) return false;
+    if (deleting) {
+      cloudTripVersions.delete(tripId);
+      cloudTripRevisions.delete(tripId);
+    } else {
+      cloudTripVersions.set(tripId, newVersion);
+      cloudTripRevisions.set(tripId, newRevision);
+    }
+    // Earlier queued writes cannot clear the unsaved marker for a newer
+    // snapshot of the same trip that has not yet been confirmed.
+    if (cloudTripSaveSequence.get(tripId) === saveSequence) {
+      // Older queued saves must not erase newer recovery snapshots.
+      if (draftToken && window.voyafundraDrafts) {
+        try {
+          window.voyafundraDrafts.forget(userId, tripId, draftToken);
+        } catch (journalError) {
+          console.warn("Could not clear a confirmed draft:", journalError);
+        }
+      }
+      cloudUnsavedTripIds.delete(tripId);
+      cloudTripSaveSequence.delete(tripId);
+      cloudRestoredDrafts.delete(tripId);
+      cloudRecoveryStorageFaults.delete(tripId);
+    }
+    if (cloudUnsavedTripIds.size === 0) cloudSaveError = null;
+    console.log("Voyafundra: Trip change confirmed by Supabase.");
+    return true;
+  });
+
+  cloudWriteQueue = write;
+  // Report failures, retaining local data and the unsaved-trip marker.
+  void write.catch((error) => {
+    if (epoch !== cloudEpoch || userId !== cloudUserId) return;
+    cloudSaveError = error;
+    console.error("Voyafundra cloud save failed:", error);
+    window.voyafundraUX?.setStatus("error", "Save not confirmed — keep app open");
+    notify((error.message || "Cloud save failed.") +
+      " Keep this app open and retry the trip edit.");
+  }).finally(() => {
+    if (epoch !== cloudEpoch || userId !== cloudUserId) return;
+    cloudWritesPending = Math.max(0, cloudWritesPending - 1);
+    if (cloudWritesPending === 0 && !cloudSaveError &&
+        cloudUnsavedTripIds.size === 0) {
+      window.voyafundraUX?.setStatus("saved", "All changes saved");
+    }
+  });
+  return write;
+}
+
+/**
+ * Wait for pending cloud saves.
+ */
+async function waitForCloudSaves() {
+  await cloudWriteQueue;
+}
+
+/* ==========================================
+   NOTIFICATIONS
+========================================== */
+
+function notify(message) {
+  const toast = $("#toast");
+
+  toast.textContent = message;
+  toast.classList.remove("hidden");
+
+  clearTimeout(toastTimer);
+
+  toastTimer = setTimeout(() => {
+    toast.classList.add("hidden");
+  }, 4000);
+}
+
+/* ==========================================
+   SAVINGS CALCULATIONS
+========================================== */
+
+function getPeople(trip) {
+  if (Array.isArray(trip.people) && trip.people.length) {
+    return trip.people;
+  }
+
+  // Support older trips with W and H columns.
+  return [
+    {
+      id: "legacy-a",
+      name: trip.personA || "W",
+      monthlyTarget: 0,
+    },
+    {
+      id: "legacy-b",
+      name: trip.personB || "H",
+      monthlyTarget: 0,
+    },
+  ];
+}
+
+function getContribution(row, person, type) {
+  const contribution = row.contributions?.[person.id];
+
+  if (contribution) {
+    return num(contribution[type]);
+  }
+
+  // Support savings recorded in older versions.
+  if (person.id === "legacy-a") {
+    return num(row[type === "planned" ? "planA" : "savedA"]);
+  }
+
+  if (person.id === "legacy-b") {
+    return num(row[type === "planned" ? "planB" : "savedB"]);
+  }
+
+  return 0;
+}
+
+function totalContributions(trip, type) {
+  const people = getPeople(trip);
+
+  return (trip.savings || []).reduce((total, row) => {
+    const rowTotal = people.reduce(
+      (sum, person) => sum + getContribution(row, person, type),
+      0,
+    );
+
+    return total + rowTotal;
+  }, 0);
+}
+
+function totalSaved(trip) {
+  return totalContributions(trip, "saved");
+}
+
+function totalPlanned(trip) {
+  return totalContributions(trip, "planned");
+}
+
+function monthlyTarget(trip) {
+  return getPeople(trip).reduce(
+    (total, person) => total + num(person.monthlyTarget),
+    0,
+  );
+}
+
+function savingsProgress(trip) {
+  const budget = num(trip.budget);
+
+  if (budget <= 0) return 0;
+
+  return Math.max(0, Math.min(100, (totalSaved(trip) / budget) * 100));
+}
+
+/* ==========================================
+   TRAVEL COST CALCULATIONS
+========================================== */
+
+function travelCost(option) {
+  const ticket = num(option.ticket);
+  const dollars = num(option.dollars);
+  const rate = num(option.rate);
+  const stay = num(option.stay);
+  const other = num(option.other);
+
+  return ticket + dollars * rate + stay + other;
+}
+
+function getStatusClass(trip) {
+  if (trip.status === "Completed") return "completed";
+  if (trip.status === "Upcoming") return "upcoming";
+
+  return "";
+}
+
+/* ==========================================
+   REUSABLE HTML COMPONENTS
+========================================== */
+
+function statCard(label, value, note, className = "") {
+  return `
+    <div class="stat">
+      <div class="stat-label">${label}</div>
+
+      <div class="stat-value ${className}">
+        ${value}
+      </div>
+
+      <div class="stat-note">${note}</div>
+    </div>
+  `;
+}
+
+function progressBar(percent) {
+  return `
+    <div class="progress">
+      <div style="width: ${percent}%"></div>
+    </div>
+  `;
+}
+
+function tripCard(trip) {
+  const progress = savingsProgress(trip);
+
+  return `
+    <article
+      class="trip-card"
+      data-action="open"
+      data-id="${escapeHTML(trip.id)}"
+      tabindex="0"
+      role="button"
+      aria-label="Open ${escapeHTML(trip.name)}"
+    >
+      <div class="trip-heading">
+        <div class="trip-name">
+          ${escapeHTML(trip.name)}
+        </div>
+
+        <span class="badge ${getStatusClass(trip)}">
+          ${escapeHTML(trip.status)}
+        </span>
+      </div>
+
+      <div class="trip-destination">
+        ${escapeHTML(trip.destination)}
+      </div>
+
+      <div class="trip-date">
+        ◷ ${niceDate(trip.departure)}
+        —
+        ${niceDate(trip.returnDate)}
+      </div>
+
+      <div class="card-bottom">
+        <div>
+          <span>Budget</span>
+          <strong>${money(trip.budget)}</strong>
+        </div>
+
+        <div class="number">
+          <span>Saved</span>
+          <strong class="teal">
+            ${money(totalSaved(trip))}
+          </strong>
+        </div>
+      </div>
+
+      ${window.voyafundraFeatures?.cardCountdown(trip) || ''}
+
+      ${(trip.usdPurchases || []).length
+        ? (() => {
+            const wallet = window.voyafundraV2Core?.usdSavingsWallet(trip);
+            return wallet
+              ? `<div class="vf2-trip-currency">
+                  <span>Available MVR: <strong>${money(wallet.mvrAvailable)}</strong></span>
+                  <span>USD held: <strong>USD ${wallet.usdHeld.toFixed(2)}</strong></span>
+                </div>`
+              : "";
+          })()
+        : ""}
+
+      ${progressBar(progress)}
+
+      <div class="progress-caption">
+        ${progress.toFixed(1)}% of savings goal
+      </div>
+    </article>
+  `;
+}
+
+/* ==========================================
+   NAVIGATION & PAGE RENDERING
+========================================== */
+
+function updateNavigation() {
+  $("#allTripsNav").classList.toggle("active", currentView === "all");
+
+  $("#historyNav").classList.toggle("active", currentView === "history");
+  $("#settingsNav").classList.toggle("active", currentView === "settings");
+}
+
+function render() {
+  updateNavigation();
+  if (currentView === "settings") {
+    selectedTripId = null;
+    renderSettings();
+    return;
+  }
+  if (selectedTripId && getSelectedTrip()) {
+    renderTripDetails();
+    window.voyafundraV2?.enhanceTrip?.(getSelectedTrip());
+    return;
+  }
+
+  selectedTripId = null;
+  renderTripList();
+  window.voyafundraV2?.enhanceList?.();
+}
+
+function renderSettings() {
+  $("#pageTitle").textContent = "Settings & Data";
+  $("#pageSubtitle").textContent =
+    "Manage your appearance, backups, sessions and cloud workspace.";
+  $("#appContent").innerHTML =
+    '<section class="panel vf2-section">'+
+    '<h2>Appearance</h2><p>Voyafundra follows your device theme by default. '+
+    'Use the existing theme control to switch between Light and Dark Mode.</p>'+
+    '<div class="vf2-toolbar"><button type="button" class="btn btn-outline" '+
+    'data-action="settings-theme">Toggle app theme</button></div></section>'+
+    '<section class="panel vf2-section"><h2>Data backup &amp; restore</h2>'+
+    '<p>Export a private Version 2 backup of trips, savings, expenses and bookings. '+
+    'Restore always previews first and never overwrites an existing record.</p>'+
+    '<div class="vf2-toolbar"><button type="button" class="btn btn-primary" '+
+    'data-action="settings-backup">Open backup &amp; restore</button>'+
+    '<button type="button" class="btn btn-outline" '+
+    'data-action="settings-refresh">Refresh saved trips</button></div></section>'+
+    '<section class="panel vf2-section"><h2>Privacy &amp; account</h2>'+
+    '<p>Emergency drafts are stored in this browser and are not encrypted. '+
+    'Use a trusted personal device. Logout is guarded when unsaved data remains.</p>'+
+    '<div class="vf2-toolbar"><button type="button" class="btn btn-outline" '+
+    'data-action="settings-logout">Log out safely</button></div></section>';
+}
+
+/* ==========================================
+   MY TRIPS & COMPLETED TRIPS
+========================================== */
+
+function renderTripList() {
+  const isHistory = currentView === "history";
+
+  const visibleTrips = trips.filter((trip) => {
+    return isHistory
+      ? trip.status === "Completed"
+      : trip.status !== "Completed";
+  });
+
+  const totalBudget = visibleTrips.reduce(
+    (total, trip) => total + num(trip.budget),
+    0,
+  );
+
+  const totalSavings = visibleTrips.reduce(
+    (total, trip) => total + totalSaved(trip),
+    0,
+  );
+
+  const completedCount = trips.filter(
+    (trip) => trip.status === "Completed",
+  ).length;
+
+  $("#pageTitle").textContent = isHistory ? "Trip history" : "My trips";
+
+  $("#pageSubtitle").textContent = isHistory
+    ? "Look back on every completed adventure."
+    : "Plan smarter. Save confidently. Remember every trip.";
+
+  let html = `
+    <div class="stats">
+      ${statCard("Total trips", visibleTrips.length, "Trips in this view")}
+
+      ${statCard(
+        "Combined budgets",
+        money(totalBudget),
+        "Across displayed trips",
+      )}
+
+      ${statCard(
+        "Total savings recorded",
+        money(totalSavings),
+        "All savings entries",
+        "teal",
+      )}
+
+      ${statCard(
+        "Completed trips",
+        completedCount,
+        "Preserved in your history",
+      )}
+    </div>
+
+    <div class="section-head">
+      <h2>
+        ${isHistory ? "Past adventures" : "Your travel plans"}
+      </h2>
+
+      <span class="subtle">
+        ${visibleTrips.length}
+        ${visibleTrips.length === 1 ? "trip" : "trips"}
+      </span>
+    </div>
+  `;
+
+  if (visibleTrips.length === 0) {
+    html += isHistory
+      ? `
+        <div class="empty completed-empty">
+          <div class="emoji">🗃️</div>
+
+          <h2>No trips currently completed</h2>
+
+          <p>
+            Once a trip is marked as Completed,
+            it will appear here.
+          </p>
+        </div>
+      `
+      : `
+        <div class="empty">
+          <div class="emoji">🧳</div>
+
+          <h2>Your next adventure starts here</h2>
+
+          <p>
+            Create a trip to start comparing flights,
+            planning spending and tracking savings.
+          </p>
+
+          <button class="btn btn-primary" data-action="new">
+            + Create a trip
+          </button>
+        </div>
+      `;
+  } else {
+    html += `
+      <div class="trip-grid">
+        ${visibleTrips.map(tripCard).join("")}
+      </div>
+    `;
+  }
+
+  $("#appContent").innerHTML = html;
+}
+
+/* ==========================================
+   TRIP DETAIL DASHBOARD
+========================================== */
+
+function renderTripDetails() {
+  const trip = getSelectedTrip();
+
+  if (!trip) return;
+
+  const budget = num(trip.budget);
+  const saved = totalSaved(trip);
+  const remaining = budget - saved;
+  const progress = savingsProgress(trip);
+
+  $("#pageTitle").textContent = trip.destination;
+  $("#pageSubtitle").textContent = trip.name;
+
+  let html = `
+    <button class="btn-link back" data-action="back">
+      ← All trips
+    </button>
+
+    <div class="detail-meta">
+      <span class="badge ${getStatusClass(trip)}">
+        ${escapeHTML(trip.status)}
+      </span>
+
+      <span>
+        📅 ${niceDate(trip.departure)}
+        —
+        ${niceDate(trip.returnDate)}
+      </span>
+    </div>
+
+    <div class="detail-top">
+      <div class="pill-row">
+        <span class="pill">
+          ${(trip.options || []).length} travel options
+        </span>
+
+        <span class="pill">
+          ${(trip.savings || []).length} saving periods
+        </span>
+      </div>
+
+      <div class="detail-actions">
+        <button
+          class="btn btn-outline btn-small"
+          data-action="edit-trip"
+        >
+          Edit trip
+        </button>
+
+        <button
+          class="btn btn-outline btn-small"
+          data-action="change-status"
+        >
+          Change status
+        </button>
+
+        <button
+          class="btn btn-danger btn-small"
+          data-action="delete-trip"
+        >
+          Delete
+        </button>
+      </div>
+    </div>
+
+    <div class="stats" style="margin-top: 19px">
+      ${statCard("Savings target", money(budget), "Your full trip budget")}
+
+      ${statCard(
+        "Currently saved",
+        money(saved),
+        "Recorded contributions",
+        "teal",
+      )}
+
+      ${statCard(
+        "Still to save",
+        money(Math.max(0, remaining)),
+        remaining < 0
+          ? `${money(-remaining)} over target`
+          : "Until you reach your goal",
+        remaining <= 0 ? "positive" : "",
+      )}
+
+      ${statCard(
+        "Savings progress",
+        `${budget > 0 ? ((saved / budget) * 100).toFixed(2) : "0.00"}%`,
+        "Of your savings target",
+      )}
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Savings progress</h2>
+          <p>
+            ${money(saved)} saved out of ${money(budget)}
+          </p>
+        </div>
+      </div>
+
+      ${progressBar(progress)}
+    </section>
+  `;
+
+  html += window.voyafundraFeatures?.renderInsights(trip) || "";
+  html += renderTravelOptions(trip);
+  html += renderSavingsTracker(trip);
+  html += window.voyafundraFeatures?.renderChecklist(trip) || "";
+
+  html += `
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Trip notes</h2>
+
+          <p>
+            ${
+              trip.notes
+                ? escapeHTML(trip.notes)
+                : "Add notes from Edit trip to keep booking details, ideas, and memories together."
+            }
+          </p>
+        </div>
+      </div>
+    </section>
+  `;
+
+  $("#appContent").innerHTML = html;
+}
+
+/* ==========================================
+   FLIGHT & TRAVEL COMPARISON TABLE
+========================================== */
+
+function renderTravelOptions(trip) {
+  const options = trip.options || [];
+  const budget = num(trip.budget);
+
+  let html = `
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>✈ Flight & trip cost comparison</h2>
+
+          <p>
+            Ticket in MVR + bank USD purchase × MVR rate
+            + stay + extras
+          </p>
+        </div>
+
+        <button
+          class="btn btn-primary btn-small"
+          data-action="add-option"
+        >
+          ＋ Add option
+        </button>
+      </div>
+  `;
+
+  if (options.length === 0) {
+    html += `
+      <div class="no-data">
+        No options yet. Add flight prices and stay costs
+        to compare total budgets.
+      </div>
+    `;
+  } else {
+    const rows = options
+      .map((option) => {
+        const cost = travelCost(option);
+        const remaining = budget - cost;
+
+        return `
+        <tr>
+          <td>
+            <strong>${escapeHTML(option.name)}</strong>
+          </td>
+
+          <td class="number">${money(option.ticket)}</td>
+          <td class="number">${usd(option.dollars)}</td>
+          <td class="number">${num(option.rate).toFixed(3)}</td>
+          <td class="number">${money(option.stay)}</td>
+          <td class="number">${money(option.other)}</td>
+
+          <td class="number">
+            <strong>${money(cost)}</strong>
+          </td>
+
+          <td class="number ${remaining >= 0 ? "positive" : "negative"}">
+            ${money(remaining)}
+          </td>
+
+          <td>
+            <div class="inline-actions">
+              <button
+                class="btn-link"
+                data-action="edit-option"
+                data-id="${escapeHTML(option.id)}"
+              >
+                Edit
+              </button>
+
+              <button
+                class="btn-link negative"
+                data-action="delete-option"
+                data-id="${escapeHTML(option.id)}"
+              >
+                ×
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+      })
+      .join("");
+
+    html += `
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Option</th>
+              <th class="number">Ticket</th>
+              <th class="number">Bank USD</th>
+              <th class="number">Rate</th>
+              <th class="number">Stay</th>
+              <th class="number">Extras</th>
+              <th class="number">Total cost</th>
+              <th class="number">Budget left</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  const cheapest = options.length ? Math.min(...options.map(travelCost)) : null;
+
+  html += `
+    <div class="rate-info">
+      Bank USD is the amount of dollars you intend
+      to purchase, not the ticket price in USD.
+
+      Exchange rates are entered manually.
+
+      ${
+        cheapest === null
+          ? ""
+          : `
+            Cheapest option: ${money(cheapest)}
+            (${money(budget - cheapest)} budget remaining).
+          `
+      }
+    </div>
+    </section>
+  `;
+
+  return html;
+}
+
+/* ==========================================
+   MONTHLY SAVINGS TRACKER
+========================================== */
+
+function renderSavingsTracker(trip) {
+  const people = getPeople(trip);
+  const savings = trip.savings || [];
+
+  let html = `
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>💰 Monthly savings tracker</h2>
+
+          <p>
+            ${people.length} saver${people.length === 1 ? "" : "s"}
+            · Monthly target ${money(monthlyTarget(trip))}
+            · Total planned ${money(totalPlanned(trip))}
+          </p>
+        </div>
+
+        <button
+          class="btn btn-primary btn-small"
+          data-action="add-saving"
+        >
+          ＋ Add month
+        </button>
+      </div>
+  `;
+
+  if (savings.length === 0) {
+    html += `
+      <div class="no-data">
+        No monthly entries yet. Add your first savings
+        month, or edit the trip to set a starting month.
+      </div>
+    `;
+  } else {
+    const plannedHeaders = people
+      .map(
+        (person) => `
+        <th class="number">
+          ${escapeHTML(person.name)} target
+        </th>
+      `,
+      )
+      .join("");
+
+    const savedHeaders = people
+      .map(
+        (person) => `
+        <th class="number">
+          ${escapeHTML(person.name)} saved
+        </th>
+      `,
+      )
+      .join("");
+
+    const rows = savings
+      .map((row) => {
+        const plannedTotal = people.reduce(
+          (total, person) => total + getContribution(row, person, "planned"),
+          0,
+        );
+
+        const savedTotal = people.reduce(
+          (total, person) => total + getContribution(row, person, "saved"),
+          0,
+        );
+
+        return `
+        <tr>
+          <td>
+            <strong>${escapeHTML(row.month)}</strong>
+          </td>
+
+          ${people
+            .map(
+              (person) => `
+            <td class="number">
+              ${money(getContribution(row, person, "planned"))}
+            </td>
+          `,
+            )
+            .join("")}
+
+          <td class="number">
+            ${money(plannedTotal)}
+          </td>
+
+          ${people
+            .map(
+              (person) => `
+            <td class="number">
+              ${money(getContribution(row, person, "saved"))}
+            </td>
+          `,
+            )
+            .join("")}
+
+          <td class="number teal">
+            <strong>${money(savedTotal)}</strong>
+          </td>
+
+          <td>
+            <div class="inline-actions">
+              <button
+                class="btn-link"
+                data-action="edit-saving"
+                data-id="${escapeHTML(row.id)}"
+              >
+                Edit
+              </button>
+
+              <button
+                class="btn-link negative"
+                data-action="delete-saving"
+                data-id="${escapeHTML(row.id)}"
+              >
+                ×
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+      })
+      .join("");
+
+    const plannedFooters = people
+      .map(
+        (person) => `
+      <td class="number">
+        ${money(
+          savings.reduce(
+            (total, row) => total + getContribution(row, person, "planned"),
+            0,
+          ),
+        )}
+      </td>
+    `,
+      )
+      .join("");
+
+    const savedFooters = people
+      .map(
+        (person) => `
+      <td class="number">
+        ${money(
+          savings.reduce(
+            (total, row) => total + getContribution(row, person, "saved"),
+            0,
+          ),
+        )}
+      </td>
+    `,
+      )
+      .join("");
+
+    html += `
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Month</th>
+              ${plannedHeaders}
+              <th class="number">Planned total</th>
+              ${savedHeaders}
+              <th class="number">Saved total</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody>${rows}</tbody>
+
+          <tfoot>
+            <tr>
+              <td>Total</td>
+              ${plannedFooters}
+
+              <td class="number">
+                ${money(totalPlanned(trip))}
+              </td>
+
+              ${savedFooters}
+
+              <td class="number">
+                ${money(totalSaved(trip))}
+              </td>
+
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    `;
+  }
+
+  html += `
+    <div class="rate-info">
+      Savings target still to reach:
+      <strong>
+        ${money(Math.max(0, num(trip.budget) - totalSaved(trip)))}
+      </strong>.
+
+      Planned remaining contributions:
+      <strong>
+        ${money(Math.max(0, totalPlanned(trip) - totalSaved(trip)))}
+      </strong>.
+
+      These measure different things.
+    </div>
+    </section>
+  `;
+
+  return html;
+}
+
+/* ==========================================
+   FORM FIELD HELPERS
+========================================== */
+
+function field(name, label, value = "", type = "text", options = {}) {
+  const required = options.required ? "required" : "";
+  const numberAttributes = type === "number" ? 'min="0" step="any"' : "";
+
+  const placeholder = options.placeholder
+    ? `placeholder="${escapeHTML(options.placeholder)}"`
+    : "";
+
+  return `
+    <div class="field ${options.full ? "full" : ""}">
+      <label for="f-${escapeHTML(name)}">
+        ${escapeHTML(label)}
+      </label>
+
+      <input
+        id="f-${escapeHTML(name)}"
+        name="${escapeHTML(name)}"
+        type="${type}"
+        value="${escapeHTML(value)}"
+        ${required}
+        ${numberAttributes}
+        ${placeholder}
+      >
+
+      <span class="hint">
+        ${escapeHTML(options.hint || "")}
+      </span>
+    </div>
+  `;
+}
+
+function selectField(name, label, value, choices) {
+  const options = choices
+    .map(
+      (choice) => `
+    <option
+      value="${escapeHTML(choice)}"
+      ${value === choice ? "selected" : ""}
+    >
+      ${escapeHTML(choice)}
+    </option>
+  `,
+    )
+    .join("");
+
+  return `
+    <div class="field">
+      <label for="f-${escapeHTML(name)}">
+        ${escapeHTML(label)}
+      </label>
+
+      <select
+        name="${escapeHTML(name)}"
+        id="f-${escapeHTML(name)}"
+      >
+        ${options}
+      </select>
+    </div>
+  `;
+}
+
+/* ==========================================
+   MODAL MANAGEMENT
+========================================== */
+
+function showModal(title, body, onSubmit) {
+  $("#modalHeading").textContent = title;
+
+  $("#modalBody").innerHTML = `
+    <form id="activeForm">
+      <div class="form-grid">
+        ${body}
+      </div>
+
+      <div class="modal-actions">
+        <button
+          type="button"
+          class="btn btn-outline"
+          id="cancelModal"
+        >
+          Cancel
+        </button>
+
+        <button
+          type="submit"
+          class="btn btn-primary"
+        >
+          Save changes
+        </button>
+      </div>
+    </form>
+  `;
+
+  $("#modalLayer").classList.remove("hidden");
+
+  // Both the × button and Cancel must close every type of trip form.
+  $("#cancelModal").onclick = closeModal;
+  $("#modalClose").onclick = closeModal;
+
+  // Replace only date/month inputs with Voyafundra-themed calendars.
+  // Their original names/ISO values remain available to FormData.
+  window.voyafundraCalendar?.mount($("#activeForm"));
+
+  $("#activeForm").onsubmit = (event) => {
+    event.preventDefault();
+
+    const data = Object.fromEntries(
+      new FormData(event.currentTarget).entries(),
+    );
+
+    if (onSubmit(data) !== false) {
+      closeModal();
+      render();
+    }
+  };
+
+  $("#modalBody input, #modalBody select")?.focus();
+}
+
+function closeModal() {
+  if (window.voyafundraV2?.status?.().writes > 0) {
+    notify("Wait for the current expense or itinerary save to finish.");
+    return;
+  }
+  window.voyafundraCalendar?.closeAll();
+  $("#modalLayer").classList.add("hidden");
+  $("#modalBody").innerHTML = "";
+}
+
+/* ==========================================
+   SAVER EDITOR
+========================================== */
+
+function saverRow(person, index) {
+  return `
+    <div
+      class="saver-row"
+      data-id="${escapeHTML(person.id)}"
+    >
+      <div class="field">
+        <label>Saver ${index + 1} name</label>
+
+        <input
+          data-saver-name
+          required
+          maxlength="50"
+          value="${escapeHTML(person.name)}"
+          placeholder="Name"
+        >
+      </div>
+
+      <div class="field">
+        <label>Monthly target (MVR)</label>
+
+        <input
+          data-saver-target
+          type="number"
+          min="0"
+          step="any"
+          required
+          value="${num(person.monthlyTarget)}"
+        >
+      </div>
+
+      <button
+        class="btn btn-outline btn-small saver-remove"
+        type="button"
+        data-remove-saver
+        aria-label="Remove saver"
+      >
+        ×
+      </button>
+    </div>
+  `;
+}
+
+function readSavers() {
+  return [...document.querySelectorAll("#peopleEditor .saver-row")].map(
+    (row) => ({
+      id: row.dataset.id,
+      name: row.querySelector("[data-saver-name]").value.trim(),
+      monthlyTarget: num(row.querySelector("[data-saver-target]").value),
+    }),
+  );
+}
+
+/* ==========================================
+   CREATE & EDIT TRIP
+========================================== */
+
+function tripForm(existing = null) {
+  const trip = existing || {};
+  const people = getPeople(trip);
+  const isNew = !existing;
+
+  const locationInput = `
+    <div class="field full location-wrap">
+      <label for="f-destination">
+        Destination (city)
+      </label>
+
+      <input
+        id="f-destination"
+        name="destination"
+        type="text"
+        autocomplete="off"
+        required
+        value="${escapeHTML(trip.destination || "")}"
+        placeholder="Start typing Colombo, Malé, Dubai..."
+      >
+
+      <div
+        class="location-suggestions hidden"
+        id="locationSuggestions"
+        role="listbox"
+      ></div>
+
+      <span class="hint" id="locationHint">
+        Choose a suggested location when online.
+        You can type manually if offline.
+      </span>
+    </div>
+  `;
+
+  const saverEditor = `
+    <div class="field full">
+      <label>People saving for this trip</label>
+
+      <div id="peopleEditor" class="people-editor">
+        ${people.map(saverRow).join("")}
+      </div>
+
+      <button
+        class="btn btn-outline btn-small"
+        type="button"
+        id="addSaver"
+      >
+        ＋ Add saver
+      </button>
+
+      <span class="hint">
+        Set each person's monthly savings target.
+      </span>
+    </div>
+  `;
+
+  const body = [
+    field("name", "Trip name", trip.name || "", "text", {
+      required: true,
+      placeholder: "January getaway",
+    }),
+
+    locationInput,
+
+    field("departure", "Departure date", trip.departure || "", "date"),
+
+    field("returnDate", "Return date", trip.returnDate || "", "date"),
+
+    field(
+      "budget",
+      "Savings target / trip budget (MVR)",
+      trip.budget ?? 34000,
+      "number",
+      { required: true },
+    ),
+
+    selectField("status", "Trip status", trip.status || "Planning", [
+      "Planning",
+      "Upcoming",
+      "Completed",
+    ]),
+
+    saverEditor,
+
+    field(
+      "startMonth",
+      "First savings month",
+      trip.startMonth || defaultStartMonth(),
+      "month",
+      {
+        hint: "Used to generate monthly savings rows.",
+      },
+    ),
+
+    field(
+      "monthCount",
+      "Number of savings months",
+      trip.monthCount ?? 4,
+      "number",
+      {
+        hint: "Maximum 60 months. Existing savings are preserved.",
+      },
+    ),
+
+    field("notes", "Trip notes", trip.notes || "", "text", {
+      full: true,
+      placeholder: "Optional notes",
+    }),
+  ].join("");
+
+  showModal(existing ? "Edit trip" : "Create a trip", body, (data) => {
+    const savers = readSavers();
+
+    if (!savers.length || savers.some((p) => !p.name)) {
+      notify("Add at least one saver with a name.");
+      return false;
+    }
+
+    if (data.departure && data.returnDate && data.returnDate < data.departure) {
+      notify("Return date must be after departure.");
+      return false;
+    }
+
+    const monthCount = Number(data.monthCount);
+
+    if (!Number.isInteger(monthCount) || monthCount < 0 || monthCount > 60) {
+      notify("Savings months must be between 0 and 60.");
+      return false;
+    }
+
+    const updated = {
+      ...trip,
+      id: existing?.id || generateId(),
+      name: data.name.trim(),
+      destination: data.destination.trim(),
+      departure: data.departure,
+      returnDate: data.returnDate,
+      budget: num(data.budget),
+      status: data.status,
+      people: savers,
+      startMonth: data.startMonth || defaultStartMonth(),
+      monthCount,
+      notes: data.notes.trim(),
+      options: existing?.options || [],
+      savings: existing?.savings
+        ? JSON.parse(JSON.stringify(existing.savings)) : [],
+      checklist: existing?.checklist || [],
+      createdAt: existing?.createdAt || new Date().toISOString(),
+    };
+
+    if (!updated.name || !updated.destination) {
+      notify("Enter a trip name and destination.");
+      return false;
+    }
+
+    if (isNew) {
+      for (let index = 0; index < monthCount; index++) {
+        updated.savings.push({
+          id: generateId(),
+          month: nextMonth(updated.startMonth, index),
+          contributions: Object.fromEntries(
+            savers.map((person) => [
+              person.id,
+              {
+                planned: person.monthlyTarget,
+                saved: 0,
+              },
+            ]),
+          ),
+        });
+      }
+    } else {
+      // Preserve existing monthly savings.
+      for (const row of updated.savings) {
+        if (!row.contributions) {
+          row.contributions = {};
+
+          for (const person of people) {
+            row.contributions[person.id] = {
+              planned: getContribution(row, person, "planned"),
+              saved: getContribution(row, person, "saved"),
+            };
+          }
+        }
+
+        for (const person of savers) {
+          if (!row.contributions[person.id]) {
+            row.contributions[person.id] = {
+              planned: person.monthlyTarget,
+              saved: 0,
+            };
+          }
+        }
+      }
+    }
+
+    // A saver who owns USD savings must not be removed by editing the roster.
+    // A reduction in recorded MVR must never leave USD purchases unfunded.
+    try {
+      if ((existing?.usdPurchases || []).some(purchase =>
+        !savers.some(person => person.id === purchase.personId))) {
+        throw new Error(
+          "A saver has USD purchases. Delete or reassign those purchases before removing them."
+        );
+      }
+      window.voyafundraV2Core?.ensureUsdSavingsCovered(updated);
+    } catch (error) {
+      notify(error.message);
+      return false;
+    }
+
+    if (existing) {
+      Object.assign(existing, updated);
+    } else {
+      trips.unshift(updated);
+      selectedTripId = updated.id;
+    }
+
+    saveTrips(updated.id);
+    notify("Trip change queued — wait for cloud confirmation.");
+
+    return true;
+  });
+
+  $("#addSaver").onclick = () => {
+    const wrapper = document.createElement("div");
+
+    wrapper.innerHTML = saverRow(
+      {
+        id: generateId(),
+        name: "",
+        monthlyTarget: 0,
+      },
+      $("#peopleEditor").children.length,
+    );
+
+    $("#peopleEditor").append(wrapper.firstElementChild);
+  };
+
+  $("#peopleEditor").onclick = (event) => {
+    const removeButton = event.target.closest("[data-remove-saver]");
+
+    if (!removeButton) return;
+
+    if ($("#peopleEditor").children.length <= 1) {
+      notify("A trip needs at least one saver.");
+      return;
+    }
+
+    removeButton.closest(".saver-row").remove();
+  };
+
+  setupLocationAutocomplete();
+}
+
+/* ==========================================
+   LOCATION AUTOCOMPLETE
+========================================== */
+
+function setupLocationAutocomplete() {
+  const input = $("#f-destination");
+  const list = $("#locationSuggestions");
+  const hint = $("#locationHint");
+
+  let timer;
+  let controller;
+  let choices = [];
+
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    controller?.abort();
+
+    const query = input.value.trim();
+
+    list.classList.add("hidden");
+
+    if (query.length < 3) {
+      hint.textContent = "Enter at least 3 characters for suggestions.";
+
+      return;
+    }
+
+    hint.textContent = "Searching real locations…";
+
+    timer = setTimeout(async () => {
+      try {
+        controller = new AbortController();
+
+        const url =
+          "https://geocoding-api.open-meteo.com/v1/search" +
+          `?name=${encodeURIComponent(query)}` +
+          "&count=8&language=en&format=json";
+
+        const response = await fetch(url, {
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error("Location service unavailable");
+        }
+
+        const data = await response.json();
+
+        if (input.value.trim() !== query) return;
+
+        choices = (data.results || []).map((place) => {
+          return [place.name, place.admin1, place.country]
+            .filter(Boolean)
+            .filter((value, index, array) => array.indexOf(value) === index)
+            .join(", ");
+        });
+
+        list.innerHTML = choices
+          .map(
+            (name, index) => `
+          <button
+            type="button"
+            class="location-option"
+            data-index="${index}"
+            role="option"
+          >
+            ${escapeHTML(name)}
+          </button>
+        `,
+          )
+          .join("");
+
+        list.classList.toggle("hidden", choices.length === 0);
+
+        hint.textContent = choices.length
+          ? "Select a suggestion to use its official place name."
+          : "No matching cities found. You can type manually.";
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          hint.textContent = "Location lookup unavailable. Enter manually.";
+        }
+      }
+    }, 320);
+  });
+
+  list.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-index]");
+
+    if (!button) return;
+
+    input.value = choices[Number(button.dataset.index)];
+
+    list.classList.add("hidden");
+    hint.textContent = "Location selected.";
+  });
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      list.classList.add("hidden");
+    }
+  });
+}
+
+/* ==========================================
+   ADD & EDIT TRAVEL OPTIONS
+========================================== */
+
+function travelOptionForm(existing = null) {
+  const trip = getSelectedTrip();
+  const option = existing || {};
+
+  const body = [
+    field("name", "Option name", option.name || "", "text", {
+      required: true,
+      full: true,
+      placeholder: "FlyDubai – Morning flight",
+    }),
+
+    field("ticket", "Ticket price (MVR)", option.ticket ?? 0, "number", {
+      required: true,
+    }),
+
+    field("dollars", "USD purchased from bank", option.dollars ?? 0, "number", {
+      required: true,
+    }),
+
+    field("rate", "Bank rate (MVR per USD)", option.rate ?? 15.42, "number", {
+      required: true,
+      hint: "Example: 15.42 MVR for 1 USD",
+    }),
+
+    field("stay", "Stay / accommodation (MVR)", option.stay ?? 0, "number", {
+      required: true,
+    }),
+
+    field("other", "Other planned expenses (MVR)", option.other ?? 0, "number"),
+  ].join("");
+
+  showModal(
+    existing ? "Edit travel option" : "Add travel option",
+    body,
+    (data) => {
+      if (!data.name.trim()) {
+        notify("Enter an option name.");
+        return false;
+      }
+
+      const updated = {
+        id: existing?.id || generateId(),
+        name: data.name.trim(),
+        ticket: num(data.ticket),
+        dollars: num(data.dollars),
+        rate: num(data.rate),
+        stay: num(data.stay),
+        other: num(data.other),
+      };
+
+      if (existing) {
+        Object.assign(existing, updated);
+      } else {
+        trip.options.push(updated);
+      }
+
+      saveTrips(trip.id);
+      notify("Travel option queued — wait for cloud confirmation.");
+
+      return true;
+    },
+  );
+}
+
+/* ==========================================
+   ADD & EDIT MONTHLY SAVINGS
+========================================== */
+
+function savingsForm(existing = null) {
+  const trip = getSelectedTrip();
+  const row = existing || {};
+  const people = getPeople(trip);
+
+  let body = field("month", "Month / period", row.month || "", "text", {
+    required: true,
+    full: true,
+    placeholder: "Oct 2026",
+  });
+
+  for (const person of people) {
+    body += field(
+      `plan_${person.id}`,
+      `${person.name} planned (MVR)`,
+      existing ? getContribution(row, person, "planned") : person.monthlyTarget,
+      "number",
+      { required: true },
+    );
+
+    body += field(
+      `saved_${person.id}`,
+      `${person.name} actually saved (MVR)`,
+      existing ? getContribution(row, person, "saved") : 0,
+      "number",
+      { required: true },
+    );
+  }
+
+  showModal(
+    existing ? "Edit savings month" : "Add savings month",
+    body,
+    (data) => {
+      if (!data.month.trim()) {
+        notify("Enter the month or period.");
+        return false;
+      }
+
+      const contributions = Object.fromEntries(
+        people.map((person) => [
+          person.id,
+          {
+            planned: num(data[`plan_${person.id}`]),
+            saved: num(data[`saved_${person.id}`]),
+          },
+        ]),
+      );
+
+      const updated = {
+        ...row,
+        id: existing?.id || generateId(),
+        month: data.month.trim(),
+        contributions,
+      };
+
+      // Do not allow an edited savings month to reduce the saver’s balance
+      // below MVR already exchanged for USD at historical purchase rates.
+      try {
+        const newSavings=existing
+          ? trip.savings.map(row => row.id === existing.id ? updated : row)
+          : [...trip.savings, updated];
+        window.voyafundraV2Core?.ensureUsdSavingsCovered({
+          ...trip, savings:newSavings
+        });
+      } catch(error) {
+        notify(error.message);
+        return false;
+      }
+
+      if (existing) {
+        Object.assign(existing, updated);
+      } else {
+        trip.savings.push(updated);
+      }
+
+      saveTrips(trip.id);
+      notify("Savings change queued — wait for cloud confirmation.");
+
+      return true;
+    },
+  );
+}
+
+/* ==========================================
+   CHANGE TRIP STATUS
+========================================== */
+
+function changeTripStatus(trip) {
+  const choices = ["Planning", "Upcoming", "Completed"];
+
+  const body = selectField(
+    "status",
+    "Choose trip status",
+    trip.status,
+    choices,
+  );
+
+  showModal("Change trip status", body, (data) => {
+    trip.status = data.status;
+
+    saveTrips(trip.id);
+
+    // Return to the appropriate trip list.
+    selectedTripId = null;
+
+    currentView = data.status === "Completed" ? "history" : "all";
+
+    notify("Trip status change queued — wait for cloud confirmation.");
+
+    return true;
+  });
+}
+
+/* ==========================================
+   DELETE CONFIRMATION
+========================================== */
+
+function confirmRemove(message, callback, tripId, options = {}) {
+  if (!window.confirm(message)) return;
+
+  if (options.deleteTrip) {
+    // Keep the complete trip on screen until Supabase confirms the delete.
+    // If a newer version exists on another device, leave this copy intact.
+    const pending = saveTrips(tripId, { deleteTrip: true });
+    if (!pending) return;
+    notify("Deleting trip from the cloud...");
+    void pending.then((confirmed) => {
+      if (!confirmed) return;
+      callback();
+      render();
+      notify("Trip deleted.");
+    }).catch(() => {
+      notify("Deletion not confirmed. Your trip is still available.");
+    });
+    return;
+  }
+
+  callback();
+  saveTrips(tripId);
+  render();
+  notify("Change recorded; synchronizing...");
+}
+
+/* ==========================================
+   DARK MODE
+========================================== */
+
+function initializeTheme() {
+  const toggle = $("#themeToggle");
+  const icon = $("#themeIcon");
+  const label = $("#themeLabel");
+  if (!toggle) return;
+
+  // New preference key intentionally starts in "system" mode even if an
+  // older release saved a fixed light/dark preference.
+  const systemThemeKey = "travelvault-theme-mode-v2";
+  const deviceTheme = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function readMode() {
+    try {
+      const value = localStorage.getItem(systemThemeKey);
+      return ["system", "light", "dark"].includes(value) ? value : "system";
+    } catch {
+      return "system";
+    }
+  }
+
+  let mode = readMode();
+
+  function applyTheme() {
+    const dark = mode === "system" ? deviceTheme.matches : mode === "dark";
+    document.body.classList.toggle("dark-mode", dark);
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+
+    if (icon) icon.textContent = mode === "system" ? "◐" : dark ? "☀️" : "🌙";
+    if (label) {
+      label.textContent = mode === "system" ? "Device Theme" :
+        mode === "dark" ? "Dark Mode" : "Light Mode";
+    }
+    toggle.setAttribute("aria-label", "Theme: " +
+      (mode === "system" ? "follow device" : mode) +
+      ". Activate to change theme mode.");
+    toggle.setAttribute("title", "Theme mode: " + mode);
+    toggle.setAttribute("aria-pressed", String(mode !== "system"));
+  }
+
+  toggle.addEventListener("click", () => {
+    // Device → Light → Dark → Device.
+    mode = mode === "system" ? "light" : mode === "light" ? "dark" : "system";
+    try {
+      localStorage.setItem(systemThemeKey, mode);
+    } catch {
+      // Theme still works for the current session if storage is unavailable.
+    }
+    applyTheme();
+  });
+
+  // Keep following phone/PC changes unless the user chose an override.
+  const onDeviceChange = () => {
+    if (mode === "system") applyTheme();
+  };
+  if (typeof deviceTheme.addEventListener === "function") {
+    deviceTheme.addEventListener("change", onDeviceChange);
+  } else if (typeof deviceTheme.addListener === "function") {
+    deviceTheme.addListener(onDeviceChange);
+  }
+
+  window.addEventListener("storage", (event) => {
+    if (event.key === systemThemeKey) {
+      mode = readMode();
+      applyTheme();
+    }
+  });
+  applyTheme();
+}
+
+/* ==========================================
+   NAVIGATION EVENT LISTENERS
+========================================== */
+
+$("#newTripBtn").addEventListener("click", () => {
+  if (canStartTripEdit()) tripForm();
+});
+
+$("#allTripsNav").addEventListener("click", () => {
+  selectedTripId = null;
+  currentView = "all";
+
+  render();
+});
+
+$("#historyNav").addEventListener("click", () => {
+  selectedTripId = null;
+  currentView = "history";
+
+  render();
+});
+$("#settingsNav").addEventListener("click", () => {
+  selectedTripId = null;
+  currentView = "settings";
+  render();
+});
+$("#mobileSettingsBtn").addEventListener("click", () => $("#settingsNav").click());
+
+/* ==========================================
+   MODAL - SAFE OUTSIDE CLICK HANDLING
+========================================== */
+
+// Track where the mouse press started.
+let modalPointerStartedOutside = false;
+
+// Record whether the initial mouse press
+// happened on the modal background.
+$("#modalLayer").addEventListener("pointerdown", (event) => {
+  modalPointerStartedOutside = event.target === event.currentTarget;
+});
+
+// Only close when both the press and release
+// happen directly on the modal background.
+$("#modalLayer").addEventListener("pointerup", (event) => {
+  const endedOutside = event.target === event.currentTarget;
+
+  if (modalPointerStartedOutside && endedOutside) {
+    closeModal();
+  }
+
+  modalPointerStartedOutside = false;
+});
+
+// Reset if the gesture is cancelled.
+$("#modalLayer").addEventListener("pointercancel", () => {
+  modalPointerStartedOutside = false;
+});
+
+/* ==========================================
+   TRIP ACTION EVENT HANDLING
+========================================== */
+
+// Trip cards need Enter/Space activation as well as pointer clicks.
+$("#appContent").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const card = event.target.closest('.trip-card[data-action="open"]');
+  if (!card || event.target !== card) return;
+  event.preventDefault();
+  card.click();
+});
+
+$("#appContent").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-action]");
+
+  if (!button) return;
+
+  const action = button.dataset.action;
+  const id = button.dataset.id;
+  const trip = getSelectedTrip();
+
+  if (["new", "edit-trip", "change-status", "delete-trip", "add-option",
+       "edit-option", "delete-option", "add-saving", "edit-saving",
+       "delete-saving", "checklist-starter", "checklist-add",
+       "checklist-edit", "checklist-toggle", "checklist-delete"].includes(action) &&
+      !canStartTripEdit(trip?.id || null)) return;
+
+  if (action.startsWith("checklist-")) {
+    if (trip) window.voyafundraFeatures?.handleChecklistAction(action, trip, id, {
+      field, selectField, showModal, saveTrips, notify, render, generateId, confirmRemove,
+    });
+    return;
+  }
+
+  switch (action) {
+    case "settings-theme":
+      $("#themeToggle").click();
+      break;
+    case "settings-backup": {
+      const backup = $("#tripBackupPanel");
+      if (backup) {backup.open = true; backup.scrollIntoView({behavior:"smooth"});}
+      break;
+    }
+    case "settings-refresh":
+      $("#refreshTripsBtn").click();
+      break;
+    case "settings-logout":
+      $("#logoutBtn").click();
+      break;
+    case "new":
+      tripForm();
+      break;
+
+    case "open":
+      selectedTripId = id;
+      render();
+      break;
+
+    case "back":
+      selectedTripId = null;
+      currentView = "all";
+      render();
+      break;
+
+    case "edit-trip":
+      if (trip) tripForm(trip);
+      break;
+
+    case "change-status":
+      if (trip) changeTripStatus(trip);
+      break;
+
+    case "delete-trip":
+      if (!trip) break;
+      if (window.voyafundraV2?.status().unconfirmed) {
+        notify("Resolve unconfirmed expense and itinerary drafts before deleting this trip.");
+        break;
+      }
+
+      confirmRemove(
+        `Permanently delete "${trip.name}" and all its data?`,
+        () => {
+          trips = trips.filter((item) => item.id !== trip.id);
+
+          selectedTripId = null;
+        },
+        trip.id,
+        { deleteTrip: true },
+      );
+      break;
+
+    case "add-option":
+      if (trip) travelOptionForm();
+      break;
+
+    case "edit-option":
+      if (!trip) break;
+
+      travelOptionForm(trip.options.find((option) => option.id === id));
+      break;
+
+    case "delete-option":
+      if (!trip) break;
+
+      confirmRemove("Delete this travel option?", () => {
+        trip.options = trip.options.filter((option) => option.id !== id);
+      }, trip.id);
+      break;
+
+    case "add-saving":
+      if (trip) savingsForm();
+      break;
+
+    case "edit-saving":
+      if (!trip) break;
+
+      savingsForm(trip.savings.find((row) => row.id === id));
+      break;
+
+    case "delete-saving":
+      if (!trip) break;
+      try {
+        window.voyafundraV2Core?.ensureUsdSavingsCovered({
+          ...trip, savings: trip.savings.filter((row) => row.id !== id)
+        });
+      } catch (error) {
+        notify(error.message);
+        break;
+      }
+
+      confirmRemove("Delete this monthly savings entry?", () => {
+        trip.savings = trip.savings.filter((row) => row.id !== id);
+      }, trip.id);
+      break;
+  }
+});
+
+/* ==========================================
+   VOYAFUNDRA FOOTER
+========================================== */
+
+const yearElement = document.getElementById("currentYear");
+
+if (yearElement) {
+  yearElement.textContent = new Date().getFullYear();
+}
+
+/* ==========================================
+   INITIALIZE APPLICATION
+========================================== */
+// Follow the device theme by default, with optional manual overrides.
+initializeTheme();
+
+// Show an empty application until authentication
+// has loaded the current user's cloud trips.
+render();
+
+// Authentication and cloud loading start in auth.js.
+````````
+
+### SOURCE: `auth.js`
+
+Source Git blob: `96e031d99e1b4a09f29654c87654c444e306ea08` · 17281 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+/* ==========================================
+   TRAVELVAULT AUTHENTICATION
+========================================== */
+
+const authScreen = document.getElementById("authScreen");
+const authForm = document.getElementById("authForm");
+const authEmail = document.getElementById("authEmail");
+const authPassword = document.getElementById("authPassword");
+const authMessage = document.getElementById("authMessage");
+
+const signInBtn = document.getElementById("signInBtn");
+const signUpBtn = document.getElementById("signUpBtn");
+const logoutBtn = document.getElementById("logoutBtn");
+
+/* ==========================================
+   VOYAFUNDRA PASSWORD RECOVERY
+========================================== */
+
+const forgotPasswordBtn = document.getElementById("forgotPasswordBtn");
+const forgotPasswordForm = document.getElementById("forgotPasswordForm");
+const forgotEmail = document.getElementById("forgotEmail");
+const sendResetBtn = document.getElementById("sendResetBtn");
+const forgotBackBtn = document.getElementById("forgotBackBtn");
+const resetPasswordForm = document.getElementById("resetPasswordForm");
+const newPassword = document.getElementById("newPassword");
+const confirmNewPassword = document.getElementById("confirmNewPassword");
+const saveNewPasswordBtn = document.getElementById("saveNewPasswordBtn");
+const resetBackBtn = document.getElementById("resetBackBtn");
+
+// This marker prevents normal sign-in from loading private trips
+// while Supabase is processing a recovery link.
+const recoveryParameters = new URLSearchParams(window.location.search);
+const recoveryHash = new URLSearchParams(window.location.hash.slice(1));
+let recoveryActive =
+  recoveryParameters.get("reset") === "1" ||
+  recoveryHash.get("type") === "recovery";
+let recoveryVerified = false;
+
+function showSignInForm() {
+  authForm.hidden = false;
+  signUpBtn.hidden = false;
+  forgotPasswordBtn.hidden = false;
+  forgotPasswordForm.hidden = true;
+  resetPasswordForm.hidden = true;
+}
+
+function showForgotPasswordForm() {
+  authForm.hidden = true;
+  signUpBtn.hidden = true;
+  forgotPasswordBtn.hidden = true;
+  resetPasswordForm.hidden = true;
+  forgotPasswordForm.hidden = false;
+  forgotEmail.value = authEmail.value.trim();
+  showAuthMessage("");
+  forgotEmail.focus();
+}
+
+function showRecoveryForm() {
+  authForm.hidden = true;
+  signUpBtn.hidden = true;
+  forgotPasswordBtn.hidden = true;
+  forgotPasswordForm.hidden = true;
+  resetPasswordForm.hidden = false;
+  setAuthenticated(false);
+}
+
+function clearRecoveryAddress() {
+  // Recovery tokens should not remain in the displayed address.
+  window.history.replaceState(null, "", window.location.pathname);
+}
+
+resetBackBtn.addEventListener("click", async () => {
+  recoveryActive = false;
+  recoveryVerified = false;
+  clearRecoveryAddress();
+  newPassword.value = "";
+  confirmNewPassword.value = "";
+  showSignInForm();
+  try {
+    // A recovery link can establish a temporary signed-in session.
+    await supabaseClient.auth.signOut();
+  } catch (error) {
+    showAuthMessage("Could not exit the reset session. Reload the page.", "error");
+    return;
+  }
+  showAuthMessage("You can request a fresh reset link if the previous one expired.");
+});
+
+forgotPasswordBtn.addEventListener("click", showForgotPasswordForm);
+forgotBackBtn.addEventListener("click", () => {
+  showSignInForm();
+  showAuthMessage("");
+});
+
+forgotPasswordForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!forgotPasswordForm.reportValidity()) return;
+
+  sendResetBtn.disabled = true;
+  showAuthMessage("Requesting a password reset...");
+
+  try {
+    const redirectTo =
+      window.location.origin + window.location.pathname + "?reset=1";
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(
+      forgotEmail.value.trim(),
+      { redirectTo },
+    );
+    if (error) throw error;
+
+    // Same message whether or not the account exists.
+    showAuthMessage(
+      "If an account exists for this email, a reset link will be sent. Check your inbox and spam folder.",
+      "success",
+    );
+  } catch (error) {
+    showAuthMessage(
+      error.message || "Could not send the reset link. Please try again.",
+      "error",
+    );
+  } finally {
+    sendResetBtn.disabled = false;
+  }
+});
+
+resetPasswordForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!resetPasswordForm.reportValidity()) return;
+
+  if (!recoveryVerified) {
+    showAuthMessage(
+      "This reset link could not be verified. Request a new reset email.",
+      "error",
+    );
+    return;
+  }
+
+  if (newPassword.value !== confirmNewPassword.value) {
+    showAuthMessage("Passwords do not match.", "error");
+    return;
+  }
+
+  saveNewPasswordBtn.disabled = true;
+  showAuthMessage("Updating password...");
+
+  try {
+    const { error } = await supabaseClient.auth.updateUser({
+      password: newPassword.value,
+    });
+    if (error) throw error;
+
+    newPassword.value = "";
+    confirmNewPassword.value = "";
+    recoveryActive = false;
+    recoveryVerified = false;
+    clearRecoveryAddress();
+    showSignInForm();
+    // End the temporary recovery session. The user must sign in again.
+    const { error: signOutError } = await supabaseClient.auth.signOut();
+    if (signOutError) throw signOutError;
+
+    showAuthMessage(
+      "Password updated. Sign in with your new password.",
+      "success",
+    );
+  } catch (error) {
+    showAuthMessage(
+      error.message || "Password update failed. Try again.",
+      "error",
+    );
+  } finally {
+    saveNewPasswordBtn.disabled = false;
+  }
+});
+
+/* ==========================================
+   SESSION SETTINGS
+========================================== */
+
+const IDLE_TIMEOUT = 30 * 60 * 1000;
+const ACTIVITY_THROTTLE = 3000;
+
+let activeUserId = null;
+let authSequence = 0;
+
+let idleTimer = null;
+let lastActivityRecorded = 0;
+let logoutInProgress = false;
+
+/* ==========================================
+   AUTH UI
+========================================== */
+
+function showAuthMessage(message, type = "") {
+  authMessage.textContent = message;
+  authMessage.className = `auth-message ${type}`;
+}
+
+function setAuthenticated(authenticated) {
+  document.body.classList.toggle("authenticated", authenticated);
+
+  authScreen.classList.toggle("hidden", authenticated);
+
+  logoutBtn.hidden = !authenticated;
+
+  // Remove the loading screen only after
+  // the correct account state is ready.
+  document.body.classList.remove("auth-pending");
+
+  if (authenticated) {
+    authPassword.value = "";
+    showAuthMessage("");
+  }
+}
+
+function showAuthLoading(message) {
+  document.body.classList.add("auth-pending");
+
+  const loadingText = document.querySelector(".loading-content p");
+
+  if (loadingText) {
+    loadingText.textContent = message;
+  }
+}
+
+/* ==========================================
+   ACTIVITY STORAGE
+========================================== */
+
+function activityKey(userId) {
+  return `travelvault.lastActivity.${userId}`;
+}
+
+function getLastActivity(userId) {
+  try {
+    return Number(localStorage.getItem(activityKey(userId))) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function setLastActivity(userId, timestamp) {
+  try {
+    localStorage.setItem(activityKey(userId), String(timestamp));
+  } catch {
+    // Storage may be disabled.
+  }
+}
+
+function clearLastActivity(userId) {
+  if (!userId) return;
+
+  try {
+    localStorage.removeItem(activityKey(userId));
+  } catch {
+    // Ignore storage cleanup errors.
+  }
+}
+
+/* ==========================================
+   INACTIVITY TIMER
+========================================== */
+
+function stopIdleTimer() {
+  clearTimeout(idleTimer);
+  idleTimer = null;
+}
+
+function scheduleIdleCheck() {
+  stopIdleTimer();
+
+  if (!activeUserId || !cloudReady) {
+    return;
+  }
+
+  const lastActivity = getLastActivity(activeUserId);
+  const elapsed = Date.now() - lastActivity;
+
+  const remaining = Math.max(0, IDLE_TIMEOUT - elapsed);
+
+  idleTimer = setTimeout(() => {
+    void checkIdleTimeout();
+  }, remaining);
+}
+
+async function checkIdleTimeout() {
+  if (!activeUserId || !cloudReady) {
+    return;
+  }
+
+  const lastActivity = getLastActivity(activeUserId);
+
+  if (Date.now() - lastActivity >= IDLE_TIMEOUT) {
+    await logoutUser(true);
+  } else {
+    scheduleIdleCheck();
+  }
+}
+
+function recordActivity() {
+  if (!activeUserId || !cloudReady || logoutInProgress) {
+    return;
+  }
+
+  const now = Date.now();
+
+  if (now - lastActivityRecorded < ACTIVITY_THROTTLE) {
+    return;
+  }
+
+  lastActivityRecorded = now;
+
+  setLastActivity(activeUserId, now);
+  scheduleIdleCheck();
+}
+
+function startIdleTracking(userId) {
+  activeUserId = userId;
+
+  // Preserve an existing activity timestamp
+  // when restoring a session after refresh.
+  if (!getLastActivity(userId)) {
+    setLastActivity(userId, Date.now());
+  }
+
+  lastActivityRecorded = 0;
+  scheduleIdleCheck();
+}
+
+/* ==========================================
+   SIGN OUT
+========================================== */
+
+async function logoutUser(isAutomatic = false) {
+  if (logoutInProgress) return;
+  logoutInProgress = true;
+  stopIdleTimer();
+  logoutBtn.disabled = true;
+
+  const userId = activeUserId;
+  try {
+    // A submitted edit can still fail after its promise settles. Never
+    // equate "the queue is empty" with "everything reached Supabase".
+    try {
+      await waitForCloudSaves();
+    } catch (saveError) {
+      console.warn("Sign-out check found a failed cloud write:", saveError);
+    }
+
+    if (cloudWritesPending > 0 || window.voyafundraBackup?.isBusy?.()) {
+      throw new Error("Wait for the backup restore or current saves to finish.");
+    }
+    // Full-account restoration uses its own write loop rather than the
+    // ordinary per-trip queue. Never sign out while those writes are active.
+    if (cloudWritesPending > 0 || window.voyafundraBackup?.isBusy?.()) {
+      throw new Error("Wait for the current trip save or backup restore to finish.");
+    }
+
+    const openEditor = !document.getElementById("modalLayer")
+      ?.classList.contains("hidden");
+    if (openEditor) {
+      throw new Error("Close or save the open form before signing out.");
+    }
+
+    const v2Status = window.voyafundraV2?.status?.();
+    const unconfirmed = !!cloudSaveError || cloudUnsavedTripIds.size > 0 ||
+      cloudRecoveryPendingDrafts.length > 0 || !!cloudRecoveryReadError ||
+      !!v2Status?.unconfirmed;
+    if (unconfirmed) {
+      if (!isAutomatic) {
+        window.voyafundraUX?.showRecovery?.();
+        window.voyafundraUX?.showDrafts?.();
+        window.voyafundraV2?.showDrafts?.();
+        throw new Error(
+          "Some trip changes have not been confirmed by Supabase. " +
+          "Review the saved drafts or conflicts before logging out."
+        );
+      }
+
+      // Privacy: automatic sign-out may proceed after inactivity ONLY when
+      // all in-memory unsaved edits have verified persistent recovery copies.
+      // Restored-but-unreviewed drafts stay stored for the next login.
+      const stored = !!window.voyafundraDrafts &&
+        window.voyafundraDrafts.covers(userId,
+          Array.from(cloudUnsavedTripIds));
+      if (!stored || cloudRecoveryStorageFaults.size > 0 ||
+          cloudRecoveryReadError || v2Status?.protected === false ||
+          (v2Status?.writes || 0) > 0) {
+        throw new Error(
+          "Session expiration delayed: unconfirmed edits have no verified local backup."
+        );
+      }
+    }
+
+    const { error } = await supabaseClient.auth.signOut();
+    if (error) throw error;
+    clearLastActivity(userId);
+    if (isAutomatic) {
+      console.log("Voyafundra: Session closed after inactivity.");
+    }
+    // Session listener clears only in-memory trip data. Stored recovery
+    // drafts are scoped to this account and remain available at next login.
+  } catch (error) {
+    console.error("Logout paused:", error);
+    if (isAutomatic) {
+      // Keep the local copy available when browser storage is unavailable.
+      // Retry the idle check in one minute instead of looping immediately.
+      showAuthMessage(error.message +
+        " Keep this browser tab open and secure the changes.", "error");
+      window.voyafundraUX?.setStatus("error",
+        "Automatic sign-out paused: unresolved edits need protection");
+      idleTimer = setTimeout(() => void checkIdleTimeout(), 60 * 1000);
+    } else {
+      window.alert("Could not log out safely: " + error.message);
+      scheduleIdleCheck();
+    }
+  } finally {
+    logoutBtn.disabled = false;
+    logoutInProgress = false;
+  }
+}
+
+logoutBtn.addEventListener("click", () => {
+  void logoutUser(false);
+});
+
+/* ==========================================
+   AUTHENTICATION SESSION
+========================================== */
+
+async function handleAuthSession(session) {
+  const sequence = ++authSequence;
+
+  if (recoveryActive) {
+    // Reset links create a temporary Supabase auth session.
+    // Do not treat that session as normal app sign-in.
+    stopIdleTimer();
+    activeUserId = null;
+    clearCloudTrips();
+    showRecoveryForm();
+    if (!recoveryVerified) {
+      showAuthMessage(
+        "Verifying your reset link. If it does not complete, request a new link.",
+      );
+    }
+    return;
+  }
+  const user = session?.user;
+
+  if (!user) {
+    stopIdleTimer();
+
+    activeUserId = null;
+
+    clearCloudTrips();
+    setAuthenticated(false);
+
+    return;
+  }
+
+  // A loaded session does not need reloading.
+  if (activeUserId === user.id && cloudReady) {
+    return;
+  }
+
+  showAuthLoading("Loading your trips...");
+
+  const lastActivity = getLastActivity(user.id);
+
+  // Do not restore a session that has been
+  // inactive for 30 minutes or longer.
+  if (lastActivity && Date.now() - lastActivity >= IDLE_TIMEOUT) {
+    activeUserId = user.id;
+
+    await logoutUser(true);
+    return;
+  }
+
+  try {
+    const loaded = await loadCloudTrips(user);
+
+    if (sequence !== authSequence || !loaded) {
+      return;
+    }
+
+    startIdleTracking(user.id);
+    setAuthenticated(true);
+
+    console.log("TravelVault: Account and trips loaded.");
+  } catch (error) {
+    if (sequence !== authSequence) {
+      return;
+    }
+
+    activeUserId = null;
+
+    stopIdleTimer();
+    clearCloudTrips();
+    setAuthenticated(false);
+
+    showAuthMessage(error.message || "Could not load your trips.", "error");
+  }
+}
+
+/* ==========================================
+   SIGN IN
+========================================== */
+
+authForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  signInBtn.disabled = true;
+  showAuthMessage("Signing in...");
+
+  try {
+    const { error } = await supabaseClient.auth.signInWithPassword({
+      email: authEmail.value.trim(),
+      password: authPassword.value,
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    // Auth listener handles the dashboard.
+  } catch (error) {
+    showAuthMessage(error.message, "error");
+  } finally {
+    signInBtn.disabled = false;
+  }
+});
+
+/* ==========================================
+   SIGN UP
+========================================== */
+
+signUpBtn.addEventListener("click", async () => {
+  if (!authForm.reportValidity()) {
+    return;
+  }
+
+  signUpBtn.disabled = true;
+  showAuthMessage("Creating your account...");
+
+  try {
+    const { data, error } = await supabaseClient.auth.signUp({
+      email: authEmail.value.trim(),
+      password: authPassword.value,
+
+      options: {
+        emailRedirectTo: window.location.origin + window.location.pathname,
+      },
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    if (!data.session) {
+      showAuthMessage("Check your email for a confirmation link.", "success");
+    }
+  } catch (error) {
+    showAuthMessage(error.message, "error");
+  } finally {
+    signUpBtn.disabled = false;
+  }
+});
+
+/* ==========================================
+   USER ACTIVITY LISTENERS
+========================================== */
+
+["pointerdown", "keydown", "scroll", "mousemove", "touchstart"].forEach(
+  (eventName) => {
+    document.addEventListener(eventName, recordActivity, { passive: true });
+  },
+);
+
+// Check when returning to an inactive tab.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    void checkIdleTimeout();
+  }
+});
+
+// Check the persisted timeout when returning
+// to a page from the browser's back/forward cache.
+window.addEventListener("pageshow", () => {
+  void checkIdleTimeout();
+});
+
+// React to activity updates from another
+// tab on the same browser origin.
+window.addEventListener("storage", (event) => {
+  if (activeUserId && event.key === activityKey(activeUserId)) {
+    scheduleIdleCheck();
+  }
+});
+
+/* ==========================================
+   SUPABASE AUTH LISTENER
+========================================== */
+
+supabaseClient.auth.onAuthStateChange((event, session) => {
+  if (event === "PASSWORD_RECOVERY") {
+    recoveryActive = true;
+    recoveryVerified = true;
+    setTimeout(() => {
+      showRecoveryForm();
+      showAuthMessage("Reset link verified. Enter your new password.", "success");
+    }, 0);
+    return;
+  }
+
+  if (
+    event === "INITIAL_SESSION" ||
+    event === "SIGNED_IN" ||
+    event === "SIGNED_OUT"
+  ) {
+    // Avoid running async Supabase queries
+    // directly inside the auth callback.
+    setTimeout(() => {
+      void handleAuthSession(session);
+    }, 0);
+  }
+});
+````````
+
+### SOURCE: `conflict-recovery.js`
+
+Source Git blob: `ef2c6acf0440e8d133f11bdd3fa999ae60ca68e0` · 8041 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+/* Cross-device conflict review. Never merge or overwrite without an
+   explicit choice. The server increments revision on every trip change,
+   and stale updates/deletes are rejected by revision filters. */
+(() => {
+  const clone = (value) => value == null ? null : JSON.parse(JSON.stringify(value));
+
+  function assertReady(id) {
+    if (!cloudReady || !cloudUserId || !id ||
+        !cloudUnsavedTripIds.has(id)) {
+      throw new Error("This trip no longer has an unresolved save.");
+    }
+    if (!navigator.onLine) throw new Error("Reconnect before reviewing cloud changes.");
+    if (cloudWritesPending > 0) {
+      throw new Error("Wait for current trip saves to finish.");
+    }
+  }
+
+  function assertReviewFresh(review, expectedGeneration) {
+    if (!review || cloudUserId !== review.userId ||
+        cloudEpoch !== review.epoch || !cloudReady ||
+        cloudWriteGeneration !== expectedGeneration ||
+        !cloudUnsavedTripIds.has(review.id)) {
+      throw new Error("The trip or account changed. Review the latest versions again.");
+    }
+    const local = trips.find((item) => item.id === review.id) || null;
+    if (JSON.stringify(local) !== JSON.stringify(review.local)) {
+      throw new Error("Local trip changed. Review it again before resolving.");
+    }
+  }
+
+  async function readCloudRow(id, userId) {
+    const { data, error } = await supabaseClient
+      .from("trips")
+      .select("id, trip_data, updated_at, revision")
+      .eq("user_id", userId)
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw new Error("Could not compare with the cloud: " + error.message);
+    return data;
+  }
+
+  async function review(id) {
+    assertReady(id);
+    const userId = cloudUserId;
+    const epoch = cloudEpoch;
+    const generation = cloudWriteGeneration;
+    const local = clone(trips.find((item) => item.id === id) || null);
+    const row = await readCloudRow(id, userId);
+    const result = {
+      id, userId, epoch, generation, local,
+      remote: row?.trip_data && typeof row.trip_data === "object"
+        ? clone({ ...row.trip_data, id: row.id }) : null,
+      updatedAt: row?.updated_at ?? null,
+      revision: row?.revision ?? null,
+      // A second tab may save a newer draft while the comparison is open.
+      // Never erase that other tab's journal entry after resolving this one.
+      draftToken: window.voyafundraDrafts
+        ? window.voyafundraDrafts.readEntry(userId, id)?.token ?? null
+        : null,
+    };
+    assertReviewFresh(result, generation);
+    return result;
+  }
+
+  function finishResolution(id, message, draftToken) {
+    // Only delete the journal entry that belonged to this comparison.
+    // Another tab may have replaced the entry with a newer local edit.
+    if (window.voyafundraDrafts && cloudUserId && draftToken) {
+      window.voyafundraDrafts.forget(cloudUserId, id, draftToken);
+    }
+    cloudRestoredDrafts.delete(id);
+    cloudRecoveryStorageFaults.delete(id);
+    cloudUnsavedTripIds.delete(id);
+    cloudTripSaveSequence.delete(id);
+    if (cloudUnsavedTripIds.size === 0) {
+      cloudSaveError = null;
+      // The old rejected queue has settled; allow logout/update checks again.
+      if (cloudWritesPending === 0) cloudWriteQueue = Promise.resolve();
+      window.voyafundraUX?.setStatus("saved", message);
+    } else {
+      window.voyafundraUX?.setStatus("error",
+        "Other trip edits are still unconfirmed — review them too");
+    }
+  }
+
+  async function useCloud(reviewed) {
+    if (!reviewed) throw new Error("Review the latest versions first.");
+    assertReady(reviewed.id);
+    assertReviewFresh(reviewed, reviewed.generation);
+    const row = await readCloudRow(reviewed.id, reviewed.userId);
+    assertReviewFresh(reviewed, reviewed.generation);
+    if ((row?.revision ?? null) !== reviewed.revision) {
+      throw new Error("Cloud version changed again. Compare both versions again.");
+    }
+
+    const idx = trips.findIndex((item) => item.id === reviewed.id);
+    if (row && row.trip_data && typeof row.trip_data === "object") {
+      const remote = clone({ ...row.trip_data, id: row.id });
+      if (idx >= 0) trips[idx] = remote;
+      else trips.unshift(remote);
+      cloudTripVersions.set(reviewed.id, row.updated_at);
+      cloudTripRevisions.set(reviewed.id, row.revision);
+    } else {
+      // A deletion on the other device is also an explicit choice to accept.
+      if (idx >= 0) trips.splice(idx, 1);
+      cloudTripVersions.delete(reviewed.id);
+      cloudTripRevisions.delete(reviewed.id);
+      if (selectedTripId === reviewed.id) selectedTripId = null;
+    }
+    finishResolution(reviewed.id, "Cloud version accepted for this trip",
+      reviewed.draftToken);
+    render();
+    return true;
+  }
+
+  async function useLocal(reviewed) {
+    if (!reviewed) throw new Error("Review the latest versions first.");
+    assertReady(reviewed.id);
+    assertReviewFresh(reviewed, reviewed.generation);
+    const restoringNewTrip = !!reviewed.local && !reviewed.remote &&
+      !reviewed.updatedAt && cloudRestoredDrafts.has(reviewed.id) &&
+      cloudRestoredDrafts.get(reviewed.id).baseVersion == null;
+    if (!reviewed.local ||
+        (!restoringNewTrip && (!reviewed.remote ||
+          !Number.isSafeInteger(reviewed.revision)))) {
+      throw new Error("A cloud trip was deleted or is missing; export your draft instead.");
+    }
+
+    const userId = cloudUserId;
+    const epoch = cloudEpoch;
+    const snapshot = clone(reviewed.local);
+    const generation = ++cloudWriteGeneration;
+    cloudWritesPending += 1;
+    const sequence = (cloudTripSaveSequence.get(reviewed.id) || 0) + 1;
+    cloudTripSaveSequence.set(reviewed.id, sequence);
+    window.voyafundraUX?.setStatus("saving", "Saving your chosen trip version...");
+
+    const task = cloudWriteQueue.catch(() => {}).then(async () => {
+      assertReviewFresh(reviewed, generation);
+      let data, error;
+      if (restoringNewTrip) {
+        // Only a journaled, previously NEW trip can be recreated explicitly.
+        // INSERT rejects duplicate IDs rather than overwriting them.
+        ({ data, error } = await supabaseClient.from("trips")
+          .insert({ id: reviewed.id, user_id: userId, trip_data: snapshot })
+          .select("updated_at, revision"));
+      } else {
+        // Database increments the revision and timestamp.
+        ({ data, error } = await supabaseClient.from("trips")
+          .update({ trip_data: snapshot })
+          .eq("user_id", userId)
+          .eq("id", reviewed.id)
+          .eq("revision", reviewed.revision)
+          .select("updated_at, revision"));
+      }
+      if (error) throw error;
+      if (!data || data.length !== 1) {
+        throw new Error("Cloud changed again; your version was not saved. Review again.");
+      }
+      if (cloudEpoch !== epoch || cloudUserId !== userId) return false;
+      cloudTripVersions.set(reviewed.id, data[0].updated_at);
+      cloudTripRevisions.set(reviewed.id, data[0].revision);
+      // If another edit was queued in the meantime, it still needs saving.
+      if (cloudTripSaveSequence.get(reviewed.id) === sequence) {
+        finishResolution(reviewed.id, "Your chosen trip version saved",
+          reviewed.draftToken);
+      }
+      return true;
+    });
+
+    cloudWriteQueue = task;
+    try {
+      return await task;
+    } catch (error) {
+      if (cloudEpoch === epoch && cloudUserId === userId) {
+        cloudSaveError = error;
+        window.voyafundraUX?.setStatus("error",
+          "Conflict remains — your local changes were not overwritten");
+      }
+      throw error;
+    } finally {
+      if (cloudEpoch === epoch && cloudUserId === userId) {
+        cloudWritesPending = Math.max(0, cloudWritesPending - 1);
+        if (cloudWritesPending === 0 && cloudUnsavedTripIds.size === 0 &&
+            !cloudSaveError) {
+          cloudWriteQueue = Promise.resolve();
+          window.voyafundraUX?.setStatus("saved", "All changes saved");
+        }
+      }
+    }
+  }
+
+  window.voyafundraConflicts = { review, useCloud, useLocal };
+})();
+````````
+
+### SOURCE: `docs/data-protection-foundation.md`
+
+Source Git blob: `759cb41faab01f79277e1027ff3baafa2cac1e6b` · 9784 original UTF-8 bytes.
+
+````````markdown
+# Voyafundra: Data Protection Foundation
+
+> **Development branch only. Do not merge to `main` yet.**
+>
+> This work is under review and must not trigger changes to the live Supabase
+> schema. The currently connected Supabase project is production.
+
+## Phase 1: guard against silent overwrite and unintended deletion
+
+Before this branch, every local save upserted **all** locally cached trips, then
+deleted any cloud trips missing from the local snapshot. A stale iPhone session
+could therefore overwrite or delete trips saved on a PC.
+
+The first branch changes:
+
+- Each save targets only the trip being changed.
+- Existing trip changes use a conditional `updated_at` equality filter,
+  which is evaluated atomically by the database. A 0-row update is treated as
+  a conflict; it must not report success.
+- New trips use INSERT instead of UPSERT.
+- Deleting a trip targets only its ID and last known version; the trip remains
+  in the UI until Supabase confirms deletion.
+- Failed saves keep an unsaved marker and show an error; refresh and update
+  actions must not discard local changes.
+- Saving unrelated trips never infers deletion of other rows.
+
+## Important limitations before production release
+
+- `updated_at` is a transitional optimistic-concurrency token. A separate,
+  reviewed migration should add a server-managed integer `revision`, and the
+  frontend should use it before the release is considered fully protected.
+- Other sessions running **older Voyafundra code** can still issue unsafe
+  whole-collection saves. Deployment sequencing matters; old-client support
+  needs a deliberate strategy.
+- Locally pending edits are not durable across forced iOS termination. This
+  requires a separate account-scoped recovery-draft feature.
+- Conflicts are currently blocked and reported; a detailed comparison/recovery
+  UI remains in the next phase.
+- Never promise that an update or deletion succeeded before Supabase returns
+  a matching row. Never automatically retry a rejected conflict.
+- No production Supabase migrations or real-user data changes are authorized
+  by checking in source code.
+
+## Acceptance tests before release
+
+1. Desktop edits trip A and iPhone edits trip B: both changes survive.
+2. Two devices edit trip A from the same base version: one saves, the stale
+   writer is rejected, and the newer database record stays intact.
+3. An older phone snapshot cannot delete a trip created on desktop.
+4. Two devices attempt to delete/edit the same trip: stale deletion fails.
+5. Creating a trip never upserts an existing ID.
+6. A failed network save retains an unsaved warning and blocks refresh, logout
+   and applying app updates until it can be safely resolved.
+7. Unrelated saves do not clear unsaved markers for failed trips.
+8. Auth account transitions do not leak trip records between users.
+9. Existing budgets, savings and flight details remain unchanged.
+10. Mobile and desktop navigation, dark mode and PWA update prompts still work.
+
+## Deployment sequence
+
+1. Review GitHub Actions and inspect changes on the draft PR.
+2. Test with dummy accounts/records, preferably against a **separate Supabase
+   test project** with production-equivalent RLS policies.
+3. Back up production data; verify it can be restored.
+4. Design and review the server-managed revision migration separately.
+5. Test rolling deployment and stale-client behavior.
+6. Merge only after tests pass and the user explicitly authorizes release.
+
+## Rollback
+
+At this stage the live database is unchanged. A rollback would revert only
+application code, but a future schema migration must have its own reviewed
+rollback procedure and data preservation plan. Never drop trip records as part
+of rollback.
+
+## Beta testing policy (November 2026)
+
+- All new Voyafundra UI, security, reliability, and regression-test changes
+  are committed to `beta-testing` and tracked in draft PR #5.
+- Production `main` is frozen until the user explicitly approves a release.
+- The old `feature/data-protection-foundation` work is preserved in the
+  `beta-testing` commit history. PR #4 was closed without merging.
+- The beta Vercel preview currently uses the existing Supabase project.
+  Use disposable trips in a dedicated test account.
+- The preview now includes manual side-by-side comparison of a conflicting
+  trip's local and cloud values. Users must explicitly confirm whether to
+  accept the cloud copy or overwrite a newer cloud copy with the local one.
+- Saving a local version uses an `updated_at` compare-and-swap; if another
+  device changed that row since the review, the overwrite is rejected.
+- Only the selected trip is resolved. Unconfirmed changes in other trips
+  are preserved, and no automatic field-level merge occurs.
+- Conflict handling and recovery are still **beta**. A server-managed
+  revision column, durable offline recovery, and comprehensive device tests
+  remain release requirements.
+
+### Beta conflict test matrix
+
+1. Open the same test trip on PC and iPhone, edit and save the PC version,
+   then save the older phone copy: save must be blocked.
+2. Review unsaved changes on phone, choose the trip, and compare local/cloud.
+   The comparison must not modify the database.
+3. Accept the cloud copy: only that trip's local conflict resolves.
+4. Repeat the conflict and explicitly select local version, after reviewing
+   its impact on options and savings. Confirm the result on PC.
+5. Change the cloud copy again *after* opening the comparison, before choosing
+   local: the stale overwrite must be rejected.
+6. Delete the cloud trip on one device and review an older local draft:
+   the app must not silently recreate the deleted trip.
+7. Keep an unrelated unsaved trip in the same account: resolving one trip
+   must not discard the other draft.
+8. Check the above behavior on both iPhone Home Screen mode and desktop.
+
+
+## Beta recovery update — safe logout and interrupted saves
+
+The beta now writes emergency recovery snapshots using browser localStorage
+**synchronously before starting each trip save request**. Journal keys are
+scoped by the authenticated Supabase user ID and trip ID. Only confirmed writes,
+explicit acceptance of the cloud copy, or an explicit user discard clear a
+matching saved snapshot. A failed save leaves its recovery draft in place.
+
+After an interrupted session:
+1. Sign back into the **same account and same browser/device**.
+2. The "Unsaved trip drafts found on this device" banner appears before any
+   trip editing. No cloud data is overwritten automatically.
+3. You may download a private JSON backup. Click "Restore for review" to stage
+   the saved trip in memory (without sending it to Supabase).
+4. Open "Review unsaved", select the trip, and compare device versus cloud.
+5. Explicitly choose "Use cloud version" or "Save my version to cloud."
+   Recovered **new** trips may be inserted only by an explicit choice and only
+   if no cloud trip with that ID exists. Existing trips use conditional
+   \`updated_at\` checks; a changed cloud revision rejects the overwrite.
+6. If the drafts are disposable, use the separate discard option with its
+   acknowledgement and confirmation.
+
+Sign-out safety:
+- Manual logout is blocked if there are unconfirmed in-memory changes,
+  unresolved restored drafts, or staged recovery records.
+- Inactivity sign-out can proceed while there are unsaved edits only if every
+  unsaved trip has a verified local journal copy.
+- If the browser disallows local storage, automatic sign-out is temporarily
+  delayed and retried to avoid destroying unprotected edits. This is a
+  **privacy tradeoff** and requires follow-up session-lock design.
+- Open edit forms must be submitted or closed before logout.
+
+Limitations and privacy:
+- These emergency drafts are local browser storage, **not encrypted**, not a
+  cloud backup, and not available automatically on other devices.
+- Anyone with access to the same browser profile or same-origin script may
+  be able to inspect local storage. Use trusted personal devices only.
+- Browser/private-mode storage can be cleared or denied. Quota limits are
+  enforced; a storage failure generates a warning rather than a false promise.
+- Different tabs editing the same trip may overwrite the same per-trip journal
+  key; token-checked clearing prevents an older save from deleting a newer
+  journal entry, but this is not full multi-tab synchronization.
+- Edits inside an **unsubmitted** modal are not yet journaled.
+- Failed deletions are not automatically replayed on a future login.
+- Never use genuine trip information to test the beta while it still shares
+  the production Supabase project.
+
+### Testing to complete on PC and iPhone
+
+1. Create and save a disposable trip. Confirm "All changes saved" and that
+   refreshing does NOT show a recovery banner for a successful write.
+2. Trigger a failed save (e.g. airplane mode immediately before submission).
+   Verify the unconfirmed warning appears. A manual logout must be blocked.
+3. Reopen the app on the **same device and same account**. Verify a local
+   recovery banner appears, and no draft was uploaded automatically.
+4. Download a backup, restore for review, compare versions, accept cloud.
+   Verify no unrelated trip changed and the banner no longer appears.
+5. Repeat using "Save my version to cloud"; confirm from another device.
+6. Repeat with a newly created trip that failed to save: explicit review must
+   allow creating it if absent remotely, but not overwrite a newer cloud copy.
+7. Test another account in the same browser profile: its recovery banner
+   must not show the first account's records.
+8. Test iPhone PWA closure/reopening, dark mode, and older app sessions.
+
+Do not merge until server-managed revisions, RLS checks, and end-to-end
+integration testing are completed.
+````````
+
+### SOURCE: `docs/release-audit-2026-11-08.md`
+
+Source Git blob: `5b08973b1c4760f15e0e9904be79efcf5c7d3400` · 4161 original UTF-8 bytes.
+
+````````markdown
+# Voyafundra release review — 2026-11-08
+
+## Requested release scope
+
+The beta release combines four requested workstreams:
+
+1. Reliability, cross-device conflict protection and backups.
+2. Smarter trip budgeting and monthly savings insights.
+3. Departure countdowns and per-trip travel checklists.
+4. Code, functionality and UX review before merging to main.
+
+## Code and architecture audit
+
+- Static frontend; no bundler, secrets or service-role key in frontend.
+- Supabase email authentication, per-user trips and owner-only RLS.
+- Server-managed revision increments and per-trip revision-guarded
+  updates/deletes reject stale changes in the modern app.
+- Local recovery drafts are account-scoped, verified when possible,
+  and not automatically replayed.
+- User-initiated full-account export reads the cloud. Imported backups
+  are validated for format and matching account; restores insert only
+  missing trip IDs, with explicit preview/confirmation.
+- Budget insight formulas use recorded contributions. Travel options
+  are alternatives, not cumulative expenses or actual spending.
+- Countdown math uses the user's local calendar date. Trip checklists
+  are stored within the existing trip JSON row.
+- Existing theme-aware calendars, edit form close controls and iPhone
+  responsive styles remain in place.
+- Trip cards respond to Enter/Space in addition to pointer input.
+- Updated documentation accurately reflects Supabase cloud storage,
+  backups, and the feature set.
+
+## Automated verification
+
+GitHub Actions workflow run 42479114472 completed successfully:
+59 tests passed; no failures. A second pull-request workflow also passed.
+Covered by Node-based tests: syntax, static asset links, auth smoke,
+cloud writes and stale revisions, conflict resolution, recovery drafts,
+calendar date validity, local savings/forecast math, checklists, backup
+schema and account checks, and create-only import safeguards.
+
+Vercel reported the beta branch deployment ready.
+
+The live Supabase revision trigger was previously tested with an
+authenticated disposable trip in a rolled-back transaction. The two
+pre-existing trips remained intact.
+
+## Remaining manual and operational checks
+
+These are not certified by static/unit tests and should not be
+misrepresented as having been performed automatically:
+
+- Open the deployed production app on a real iPhone Home Screen PWA and
+  Windows desktop, then exercise login, create/edit/delete, checklists,
+  calendar selection, budget insight display, refresh and logout.
+- Download a full-trip backup and verify the file was saved privately.
+- Preview a backup and restore one missing **disposable** trip.
+- Test simultaneous device edits and explicit conflict resolution with
+  disposable data after both devices have refreshed to the new release.
+- Confirm password reset email redirect on the production domain.
+- Observe cloud status, iPhone safe-area layout, and the update prompt
+  in a previously installed Home Screen app.
+
+## Known operational limitations
+
+- Older browser tabs running the legacy whole-list saver can overwrite or
+  delete newer trips despite the new server revision column. Users should
+  close/reload all older tabs before editing after release.
+- Browser recovery drafts are stored locally and are not encrypted or
+  guaranteed to survive storage clearing/private mode.
+- Backup import is create-only; it intentionally does not overwrite trips.
+- There is no automatic cross-device field-by-field merge, live FX feed,
+  transactional expense tracker, or offline-first write queue.
+- Supabase security advisor reported leaked-password protection disabled;
+  this should be enabled in Auth settings when supported.
+
+## Release / rollback
+
+Keep beta-testing for subsequent feature development. Do not remove the
+server-managed revision column when rolling back the frontend: its trigger
+is additive and legacy client-compatible. If a release regression occurs,
+revert the frontend via GitHub/Vercel first, without deleting database
+records. Always export a new private data backup before destructive
+database operations.
+
+Production release proceeds only on explicit user authorization.
+````````
