@@ -8340,3 +8340,933 @@ test("review UI presents user-confirmed choices, never automatic merge",()=>{
   assert.match(html,/src="conflict-recovery\.js"/);
 });
 ````````
+
+### SOURCE: `tests/recovery-drafts.test.cjs`
+
+Source Git blob: `4886d1fe85440a9873c4e633322e8157dfb76bee` · 9636 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { TextEncoder } = require("node:util");
+const root = path.resolve(__dirname, "..");
+const draftsCode = fs.readFileSync(path.join(root, "recovery-drafts.js"), "utf8");
+const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+const auth = fs.readFileSync(path.join(root, "auth.js"), "utf8");
+
+function storage() {
+  const data = new Map();
+  return {
+    get length() { return data.size; },
+    key(index) { return [...data.keys()][index] ?? null; },
+    getItem(key) { return data.has(key) ? data.get(key) : null; },
+    setItem(key, value) { data.set(key, String(value)); },
+    removeItem(key) { data.delete(key); },
+    data,
+  };
+}
+function makeJournal(store = storage()) {
+  const ctx = vm.createContext({
+    window: {}, localStorage: store, TextEncoder,
+    Date, Math,
+  });
+  vm.runInContext(draftsCode, ctx);
+  return { draft: ctx.window.voyafundraDrafts, store };
+}
+const trip = (id, name) => ({ id, name, budget: 1500, savings: [],
+  options: [] });
+
+test("emergency journal saves private per-account snapshots and requires explicit cleanup", () => {
+  const { draft, store } = makeJournal();
+  const token = draft.record("user-1", "trip-a", "save", trip("trip-a", "Japan"), null);
+  assert.ok(token);
+  assert.equal(draft.list("user-1").length, 1);
+  assert.equal(draft.list("user-2").length, 0);
+  assert.equal(draft.list("user-1")[0].trip.name, "Japan");
+  assert.equal(draft.covers("user-1", ["trip-a"]), true);
+  assert.equal(draft.covers("user-2", ["trip-a"]), false);
+  assert.equal(store.data.size, 1);
+  assert.equal(draft.forget("user-1", "trip-a", token), true);
+  assert.equal(draft.list("user-1").length, 0);
+});
+
+test("an earlier queued save cannot erase a newer journal revision", () => {
+  const { draft } = makeJournal();
+  const a = draft.record("user-1", "trip-a", "save", trip("trip-a", "Before"), "v1");
+  const b = draft.record("user-1", "trip-a", "save", trip("trip-a", "After"), "v2");
+  assert.notEqual(a, b);
+  assert.equal(draft.forget("user-1", "trip-a", a), false);
+  assert.equal(draft.list("user-1")[0].trip.name, "After");
+  assert.equal(draft.list("user-1")[0].baseVersion, "v1");
+  assert.equal(draft.forget("user-1", "trip-a", b), true);
+});
+
+test("failed storage writes cannot be described as saved recovery copies", () => {
+  const store = storage();
+  store.setItem = () => { throw Error("Storage denied"); };
+  const { draft } = makeJournal(store);
+  assert.throws(() =>
+    draft.record("user-1", "trip-a", "save", trip("trip-a", "Test"), null),
+    /Storage denied/);
+  assert.equal(draft.covers("user-1", ["trip-a"]), false);
+});
+
+test("oversized recovery draft is rejected without erasing existing drafts", () => {
+  const { draft } = makeJournal();
+  draft.record("user-1", "trip-a", "save", trip("trip-a", "Original"), null);
+  assert.throws(() => draft.record("user-1", "trip-a", "save",
+    { id: "trip-a", name: "X".repeat(450000) }, null), /size limit/);
+  assert.equal(draft.list("user-1")[0].trip.name, "Original");
+});
+
+test("damaged drafts are not silently deleted or overwritten", () => {
+  const store = storage();
+  const { draft } = makeJournal(store);
+  store.setItem("voyafundra.recovery.v1.user-1.trip-a", "{broken");
+  assert.throws(() => draft.list("user-1"), /damaged/);
+  assert.equal(store.length, 1);
+  assert.throws(() => draft.record("user-1", "trip-a", "save",
+    trip("trip-a", "New"), null), /damaged/);
+  assert.equal(store.length, 1);
+});
+
+test("restoration overlays local memory only on explicit user action", () => {
+  const start = app.indexOf("function restoreSavedDraftsForReview()");
+  const end = app.indexOf("\n/**\n * Clear all trip information", start);
+  assert.ok(start >= 0 && end > start, "restore helper should exist");
+  const { draft } = makeJournal();
+  draft.record("user-1", "trip-a", "save", trip("trip-a", "Local recovery"), "old");
+  const ctx = vm.createContext({
+    window: { voyafundraDrafts: draft, voyafundraUX: { setStatus() {} } },
+    render() {}, notify() {},
+  });
+  const init = [
+    'let cloudReady=true, cloudUserId="user-1", cloudWritesPending=0;',
+    'let cloudRecoveryReadError=null, cloudSaveError=null;',
+    'let cloudRecoveryPendingDrafts=[{tripId:"trip-a"}];',
+    'let cloudRestoredDrafts=new Map(), cloudRecoveryStorageFaults=new Set();',
+    'let cloudUnsavedTripIds=new Set(), cloudTripSaveSequence=new Map();',
+    'let cloudTripVersions=new Map([["trip-a","newer"]]);',
+    'let trips=[{id:"trip-a",name:"Cloud version"}];'
+  ].join("\n");
+  vm.runInContext(init + "\n" + app.slice(start, end), ctx);
+  assert.equal(vm.runInContext('trips[0].name', ctx), "Cloud version");
+  assert.equal(vm.runInContext('restoreSavedDraftsForReview()', ctx), 1);
+  assert.equal(vm.runInContext('trips[0].name', ctx), "Local recovery");
+  assert.equal(vm.runInContext('cloudTripVersions.get("trip-a")', ctx), "old");
+  assert.equal(vm.runInContext('cloudUnsavedTripIds.has("trip-a")', ctx), true);
+  assert.equal(draft.list("user-1").length, 1);
+});
+
+test("manual logout blocks a failed cloud edit even when queue is settled", async () => {
+  const start = auth.indexOf("async function logoutUser(isAutomatic = false)");
+  const end = auth.indexOf('\nlogoutBtn.addEventListener(', start);
+  assert.ok(start >= 0 && end > start);
+  let signOutCount = 0, alerts = [];
+  const ctx = vm.createContext({
+    supabaseClient: { auth: { async signOut() { signOutCount++; return { error: null }; } } },
+    document: { getElementById() {
+      return { classList: { contains() { return true; } } };
+    }},
+    window: {
+      alert(msg) { alerts.push(msg); },
+      voyafundraUX: { showRecovery() {}, showDrafts() {}, setStatus() {} },
+      voyafundraDrafts: { covers() { return true; } }
+    },
+    logoutBtn: { disabled: false }, console: { warn() {}, error() {}, log() {} },
+    stopIdleTimer() {}, scheduleIdleCheck() {}, clearLastActivity() {},
+    showAuthMessage() {}, waitForCloudSaves: async () => {},
+    setTimeout() { return 1; }
+  });
+  const init = [
+    'let logoutInProgress=false, activeUserId="user-1", idleTimer=null;',
+    'let cloudSaveError=Error("Not saved");',
+    'let cloudUnsavedTripIds=new Set(["trip-a"]);',
+    'let cloudRecoveryPendingDrafts=[], cloudRecoveryReadError=null; let cloudWritesPending=0;',
+    'let cloudRecoveryStorageFaults=new Set();'
+  ].join("\n");
+  vm.runInContext(init + "\n" + auth.slice(start, end), ctx);
+  await vm.runInContext("logoutUser(false)", ctx);
+  assert.equal(signOutCount, 0);
+  assert.ok(alerts.some(msg => /not been confirmed/.test(msg)));
+  await vm.runInContext("logoutUser(true)", ctx);
+  assert.equal(signOutCount, 1, "verified recoverable drafts allow secure idle logout");
+});
+
+test("unprotected failed edits delay automatic logout", async () => {
+  const begin = auth.indexOf("async function logoutUser(isAutomatic = false)");
+  const end = auth.indexOf("\nlogoutBtn.addEventListener(", begin);
+  let signOutCount = 0, retries = 0;
+  const ctx=vm.createContext({
+    supabaseClient:{auth:{async signOut(){signOutCount++;return{error:null};}}},
+    window:{alert(){},voyafundraUX:{setStatus(){},showRecovery(){},showDrafts(){}},
+      voyafundraDrafts:{covers(){return false;}}},
+    document:{getElementById(){return{classList:{contains(){return true;}}};}},
+    console:{warn(){},error(){},log(){}}, logoutBtn:{disabled:false},
+    stopIdleTimer(){},waitForCloudSaves:async()=>{},clearLastActivity(){},
+    scheduleIdleCheck(){},showAuthMessage(){},checkIdleTimeout(){},
+    setTimeout(){retries++;return 42;}
+  });
+  vm.runInContext([
+    'let logoutInProgress=false, activeUserId="user-1", idleTimer=null;',
+    'let cloudSaveError=Error("Failed");let cloudUnsavedTripIds=new Set(["trip-a"]);',
+    'let cloudRecoveryPendingDrafts=[],cloudRecoveryReadError=null;let cloudWritesPending=0;',
+    'let cloudRecoveryStorageFaults=new Set();'
+  ].join("\n")+"\n"+auth.slice(begin,end),ctx);
+  await vm.runInContext("logoutUser(true)",ctx);
+  assert.equal(signOutCount,0);
+  assert.equal(retries,1);
+});
+
+test("logout never interrupts a full-account restore in progress", async()=>{
+  const start=auth.indexOf("async function logoutUser(isAutomatic = false)");
+  const end=auth.indexOf("\nlogoutBtn.addEventListener(",start);
+  let signOutCount=0,retries=0;
+  const ctx=vm.createContext({
+    window:{
+      alert(){},
+      voyafundraBackup:{isBusy(){return true;}},
+      voyafundraUX:{setStatus(){},showRecovery(){},showDrafts(){}},
+      voyafundraDrafts:{covers(){return true;}}
+    },
+    document:{getElementById(){return {classList:{contains(){return true;}}};}},
+    supabaseClient:{auth:{async signOut(){signOutCount++;return{error:null};}}},
+    logoutBtn:{disabled:false},console:{warn(){},error(){},log(){}},
+    stopIdleTimer(){},waitForCloudSaves:async()=>{},scheduleIdleCheck(){},
+    showAuthMessage(){},clearLastActivity(){},checkIdleTimeout(){},
+    setTimeout(){retries++;return 1;}
+  });
+  vm.runInContext([
+    'let logoutInProgress=false,activeUserId="user-1",idleTimer=null;',
+    'let cloudSaveError=null,cloudWritesPending=1;',
+    'let cloudUnsavedTripIds=new Set(),cloudRecoveryPendingDrafts=[];',
+    'let cloudRecoveryReadError=null,cloudRecoveryStorageFaults=new Set();'
+  ].join("\n")+"\n"+auth.slice(start,end),ctx);
+  await vm.runInContext("logoutUser(false)",ctx);
+  assert.equal(signOutCount,0);
+  await vm.runInContext("logoutUser(true)",ctx);
+  assert.equal(signOutCount,0);
+  assert.equal(retries,1);
+});
+````````
+
+### SOURCE: `tests/smoke.test.cjs`
+
+Source Git blob: `090b7d3d54f9d793423c0f13068ce32128ad1eea` · 3970 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "..");
+const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
+
+test("Voyafundra retains login and trip controls", () => {
+  const html = read("index.html");
+  for (const id of ["authScreen", "authForm", "allTripsNav",
+    "historyNav", "newTripBtn", "appContent", "modalLayer"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+});
+
+test("iPhone navigation and cloud controls exist", () => {
+  const html = read("index.html");
+  for (const id of ["mobileNav", "refreshTripsBtn", "cloudStatusText",
+    "connectionBanner"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+  assert.match(html, /viewport-fit=cover/);
+  assert.match(html, /manifest\.webmanifest/);
+});
+
+test("all local script and stylesheet references exist", () => {
+  const html = read("index.html");
+  for (const match of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"[^>]*>/g)) {
+    const url = match[1];
+    if (/^(https?:|\/\/|#)/.test(url)) continue;
+    assert.ok(fs.existsSync(path.join(root, url)), "Missing resource: " + url);
+  }
+});
+
+test("manifest is valid and preserves standalone install mode", () => {
+  const manifest = JSON.parse(read("manifest.webmanifest"));
+  assert.equal(manifest.display, "standalone");
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length > 0);
+  for (const icon of manifest.icons) {
+    assert.ok(fs.existsSync(path.join(root, icon.src)), "Missing icon: " + icon.src);
+  }
+});
+
+test("public Supabase config never contains a service-role or secret key", () => {
+  assert.doesNotMatch(read("supabase-conf.js"), /sb_secret_|service_role|SUPABASE_SERVICE_ROLE_KEY/i);
+});
+
+test("cloud refresh refuses to discard failed saves", () => {
+  const code = read("experience.js");
+  assert.match(code, /cloudSaveError/);
+  assert.match(code, /cloudWritesPending/);
+  assert.match(code, /refreshCloudTripsSafely/);
+  const app = read("app.js");
+  assert.match(app, /async function refreshCloudTripsSafely/);
+  assert.match(app, /if \(error\) throw new Error/);
+});
+
+test("update prompt checks deployed code and guards pending trip saves", () => {
+  const html = read("index.html");
+  for (const id of ["versionUpdateNotice", "applyVersionUpdate", "deferVersionUpdate"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+  const code = read("pwa-updates.js");
+  assert.match(code, /cache: "no-store"/);
+  assert.match(code, /cloudSaveError/);
+  assert.match(code, /cloudWritesPending/);
+  assert.match(code, /waitForCloudSaves/);
+  assert.match(code, /modalLayer/);
+  assert.match(code, /window\.location\.reload/);
+  assert.doesNotMatch(code, /skipWaiting|caches\.open|supabase\.co/);
+});
+
+test("theme follows device by default and can be manually overridden", () => {
+  const app = read("app.js");
+  const html = read("index.html");
+  assert.match(app, /prefers-color-scheme: dark/);
+  assert.match(app, /travelvault-theme-mode-v2/);
+  assert.match(app, /mode === "system" \? deviceTheme\.matches/);
+  assert.match(app, /deviceTheme\.addEventListener\("change"/);
+  assert.match(app, /mode === "light" \? "dark" : "system"/);
+  assert.match(html, /prefers-color-scheme: dark/);
+});
+
+test("mobile account actions and two-tab navigation retain original controls", () => {
+  const html = read("index.html");
+  const mobile = read("mobile.js");
+  const css = read("mobile.css");
+  assert.match(html, /id="appSidebar"/);
+  assert.match(html, /id="accountActions"/);
+  assert.match(html, /id="newTripBtn"/);
+  assert.doesNotMatch(html, /data-mobile-action="new"/);
+  assert.match(mobile, /sidebar\.appendChild\(actions\)/);
+  assert.match(mobile, /originalParent\.insertBefore\(actions/);
+  assert.match(css, /repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(css, /#appSidebar #accountActions/);
+});
+````````
+
+### SOURCE: `tests/trip-backup.test.cjs`
+
+Source Git blob: `f4b7ccbafd33538ec2374fc7da2435111a10a30f` · 9706 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const root = path.resolve(__dirname, "..");
+const js = fs.readFileSync(path.join(root, "trip-backup.js"), "utf8");
+const core = fs.readFileSync(path.join(root, "trip-v2-core.js"), "utf8");
+const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+const ids = [
+  "tripBackupPanel", "exportTripsBtn", "importTripsFile",
+  "restoreTripsBtn", "tripBackupPreview", "tripBackupMessage", "approveTripRestore",
+];
+
+function setup() {
+  const nodes = Object.fromEntries(ids.map((id) => [id, {
+    id, disabled: false, value: "", checked: false, textContent: "",
+    addEventListener() {},
+  }]));
+  const ctx = vm.createContext({
+    document:{getElementById(id){return nodes[id] ?? null;}},
+    window:{voyafundraInsights:{
+      dateUTC(value) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+        const d = new Date(value+"T00:00:00Z");
+        return Number.isNaN(d.getTime()) ? null : d;
+      },
+    }},
+    Date, Number, JSON, console,
+  });
+  vm.runInContext(core + "\n" + js, ctx);
+  return { api:ctx.window.voyafundraBackup, nodes, ctx };
+}
+
+function trip() {
+  return {
+    id:"trip-1", name:"Malaysia", destination:"Kuala Lumpur", budget:30000,
+    status:"Planning", departure:"2027-01-15", returnDate:"2027-01-20",
+    startMonth:"2026-11", monthCount:2, createdAt:"2026-11-01T00:00:00Z",
+    people:[{id:"p-1",name:"Saver",monthlyTarget:5000}],
+    options:[{id:"o-1",name:"Flight",ticket:5000,dollars:200,rate:15,stay:1500,other:200}],
+    savings:[{id:"s-1",month:"Nov 2026",contributions:{
+      "p-1":{saved:2000,planned:5000}}}],
+    checklist:[{id:"task-1",title:"Book flight",done:true,dueDate:"2026-12-01"}],
+    notes:"Flight change possible"
+  };
+}
+const wrap = (list, account="account-1") => JSON.stringify({
+  format:"voyafundra-trip-backup-v1",account_id:account,trips:list,
+});
+
+test("backup UI controls are present and live before update checker", () => {
+  for(const id of ids) assert.match(html,new RegExp('id="'+id+'"'));
+  assert.ok(html.indexOf('src="trip-insights.js"') <
+    html.indexOf('src="app.js"'));
+  assert.ok(html.indexOf('src="trip-features.js"') <
+    html.indexOf('src="app.js"'));
+  assert.ok(html.indexOf('src="trip-backup.js"') <
+    html.indexOf('src="pwa-updates.js"'));
+});
+
+test("full backup parsing validates account and retains trip data", () => {
+  const api=setup().api;
+  const result=api.parseBackup(wrap([trip()]),"account-1");
+  assert.equal(result.trips.length,1);
+  assert.equal(result.trips[0].savings[0].contributions["p-1"].saved,2000);
+  assert.equal(result.trips[0].checklist[0].done,true);
+  assert.equal(result.trips[0].options[0].ticket,5000);
+  assert.equal(result.trips[0].people[0].monthlyTarget,5000);
+  assert.equal(result.trips[0].notes,"Flight change possible");
+});
+
+test("another account's file is rejected and never loaded", () => {
+  const api=setup().api;
+  assert.throws(()=>api.parseBackup(wrap([trip()],"other-account"),"account-1"),
+    /not a supported backup/);
+});
+
+test("invalid ids, duplicate trips, unreasonable size, and negative inputs rejected", () => {
+  const api=setup().api;
+  assert.throws(()=>api.parseBackup(wrap([{...trip(),id:"!bad"}]),"account-1"),/Invalid trip/);
+  assert.throws(()=>api.parseBackup(wrap([trip(),trip()]),"account-1"),/duplicate/);
+  assert.throws(()=>api.parseBackup(wrap([{...trip(),budget:-1}]),"account-1"),/invalid amount/);
+  assert.throws(()=>api.parseBackup(wrap([{...trip(),checklist:
+    [{id:"t-2",title:"Invalid",done:false,dueDate:"bad"}]}]),"account-1"),/invalid date/);
+  assert.throws(()=>api.parseBackup("{}", "account-1"),/not a supported backup/);
+});
+
+test("a backup cannot inject extra fields into the restored trip schema", () => {
+  const api=setup().api;
+  const sanitized=api.validateTrip({...trip(),hidden:"malicious",__proto__:null});
+  assert.equal(Object.hasOwn(sanitized,"hidden"),false);
+  assert.equal(sanitized.options[0].rate,15);
+  assert.equal(sanitized.checklist[0].title,"Book flight");
+});
+
+test("restore only inserts missing trip records after explicit acknowledgement", () => {
+  assert.match(js,/candidate\.account_id!==userId/);
+  assert.match(js,/if \(!candidate \|\| !approval\.checked \|\| restoring\) return/);
+  assert.match(js,/window\.confirm\(/);
+  assert.match(js,/\.from\("trips"\)\.insert\(\{/);
+  assert.match(js,/\.from\(table\)\.insert\(\{/);
+  assert.doesNotMatch(js,/\.upsert\(/);
+  assert.doesNotMatch(js,/\.update\(\{ trip_data/);
+  assert.doesNotMatch(js,/\.delete\(\)/);
+  assert.match(js,/cloudTripRevisions\.set/);
+  assert.match(app,/window\.voyafundraBackup\?\.isBusy\?\.\(\)/);
+});
+
+
+test("v2 full backup preserves expense, booking and enhanced checklist records",()=>{
+  const api=setup().api;
+  const newer={...trip(),budgetCategories:{Flights:10000,Food:2000},
+    checklist:[{id:"task-1",title:"Passport",done:false,dueDate:"2026-12-01",
+      category:"Documents",priority:"High"}]};
+  const expense={id:"expense-1",trip_id:"trip-1",expense_date:"2026-11-09",
+    category:"Flights",description:"Airfare",original_amount:200,
+    currency:"USD",exchange_rate:15,amount_mvr:3000,entry_type:"expense",
+    payment_status:"paid",booking_id:"plan-1",notes:""};
+  const plan={id:"plan-1",trip_id:"trip-1",kind:"flight",title:"Morning flight",
+    start_date:"2027-01-15",start_time:"09:00",end_date:null,end_time:null,
+    time_zone:"Asia/Colombo",location:"CMB",provider:"Airline",
+    booking_reference:"REF-1",booking_status:"confirmed",committed_mvr:3000,notes:""};
+  const payload=JSON.stringify({format:"voyafundra-trip-backup-v2",
+    account_id:"account-1",trips:[newer],expenses:[expense],plan_items:[plan]});
+  const parsed=api.parseBackup(payload,"account-1");
+  assert.equal(parsed.expenses.length,1);
+  assert.equal(parsed.expenses[0].amount_mvr,3000);
+  assert.equal(parsed.plan_items[0].booking_reference,"REF-1");
+  assert.equal(parsed.trips[0].checklist[0].priority,"High");
+  assert.equal(parsed.trips[0].checklist[0].category,"Documents");
+  assert.equal(parsed.trips[0].budgetCategories.Flights,10000);
+});
+
+test("v2 import rejects malformed expenses and duplicate itinerary records",()=>{
+  const api=setup().api;
+  const row={id:"a",trip_id:"trip-1",expense_date:"2026-11-09",
+    category:"Food",description:"Lunch",original_amount:100,
+    amount_mvr:999,currency:"MVR",entry_type:"expense",payment_status:"paid"};
+  const wrap2=(expenses,plan_items)=>JSON.stringify({
+    format:"voyafundra-trip-backup-v2",account_id:"account-1",
+    trips:[trip()],expenses,plan_items});
+  assert.throws(()=>api.parseBackup(wrap2([row],[]),"account-1"),/inconsistent/);
+  const plan={id:"p",trip_id:"trip-1",kind:"hotel",title:"Stay",
+    start_date:"2027-01-15",booking_status:"confirmed",committed_mvr:500};
+  assert.throws(()=>api.parseBackup(wrap2([], [plan,plan]),"account-1"),/duplicate/);
+  assert.throws(()=>api.parseBackup(wrap2([],[]),"other-account"),/not a supported/);
+});
+
+test("backward-compatible version 1 imports keep empty activity collections",()=>{
+  const parsed=setup().api.parseBackup(wrap([trip()]),"account-1");
+  assert.equal(parsed.format,"voyafundra-trip-backup-v1");
+  assert.equal(parsed.expenses.length,0);
+  assert.equal(parsed.plan_items.length,0);
+});
+
+test("complete backup export reads all three tables and imports never overwrite",()=>{
+  assert.match(js,/from\("trip_expenses"\)/);
+  assert.match(js,/from\("trip_plan_items"\)/);
+  assert.match(js,/format:FORMAT/);
+  assert.match(js,/known\.has\(key\)/);
+  assert.match(js,/tripIds\.has\(record\.trip_id\)/);
+  assert.doesNotMatch(js,/\.upsert\(/);
+  assert.doesNotMatch(js,/\.delete\(\)/);
+});
+
+
+test("V2 backups retain USD savings purchases with their original bank rates",()=>{
+  const api=setup().api;
+  const t=trip();
+  t.usdPurchases=[{
+    id:"usd-1",personId:"p-1",purchaseDate:"2026-11-13",
+    usdAmount:100,mvrPerUsd:15.42,mvrCost:1542,note:"Bank promotion"
+  }];
+  const json=JSON.stringify({
+    format:"voyafundra-trip-backup-v2",account_id:"account-1",
+    trips:[t],expenses:[],plan_items:[]
+  });
+  const parsed=api.parseBackup(json,"account-1");
+  assert.equal(parsed.trips[0].usdPurchases.length,1);
+  assert.equal(parsed.trips[0].usdPurchases[0].usdAmount,100);
+  assert.equal(parsed.trips[0].usdPurchases[0].mvrPerUsd,15.42);
+  assert.equal(parsed.trips[0].usdPurchases[0].mvrCost,1542);
+  assert.equal(parsed.trips[0].savings[0].contributions["p-1"].saved,2000);
+  assert.equal(parsed.trips[0].usdPurchases[0].note,"Bank promotion");
+});
+
+test("V2 backups reject tampered rates, overdrafts, and repeated USD purchase IDs",()=>{
+  const api=setup().api;
+  const row={id:"usd-1",personId:"p-1",purchaseDate:"2026-11-13",
+    usdAmount:100,mvrPerUsd:15.42,mvrCost:1542,note:""};
+  const format=t=>JSON.stringify({
+    format:"voyafundra-trip-backup-v2",account_id:"account-1",
+    trips:[t],expenses:[],plan_items:[]
+  });
+  assert.throws(()=>api.parseBackup(format({
+    ...trip(),usdPurchases:[{...row,mvrCost:1400}]
+  }),"account-1"),/does not match/);
+  assert.throws(()=>api.parseBackup(format({
+    ...trip(),usdPurchases:[{...row,usdAmount:200,mvrCost:3084}]
+  }),"account-1"),/more USD than/);
+  assert.throws(()=>api.parseBackup(format({
+    ...trip(),usdPurchases:[row,row]
+  }),"account-1"),/duplicate USD/);
+});
+
+test("legacy backups without USD purchases remain supported",()=>{
+  const data=setup().api.parseBackup(wrap([trip()]),"account-1");
+  assert.equal(data.trips[0].usdPurchases.length,0);
+});
+````````
+
+### SOURCE: `tests/trip-calendar.test.cjs`
+
+Source Git blob: `342cd0224619604f7501cb6b5aa67cc413b0a2cb` · 3245 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const root = path.resolve(__dirname, "..");
+const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
+const calendar = read("trip-calendar.js");
+const app = read("app.js");
+const markup = read("index.html");
+const css = read("trip-calendar.css");
+const window = {};
+vm.runInNewContext(calendar, {
+  window,
+  document: { addEventListener() {} },
+  Date,
+  Intl,
+  String,
+  Number,
+});
+const { parseDate, parseMonth, shiftMonth, daysInMonth, mondayIndex, dateLabel } =
+  window.voyafundraCalendar.utils;
+
+test("trip and savings month calendars are loaded before app.js", () => {
+  assert.ok(markup.indexOf('src="trip-calendar.js"') < markup.indexOf('src="app.js"'));
+  assert.match(markup, /href="trip-calendar\.css"/);
+  assert.match(app, /voyafundraCalendar\?\.mount\(\$\("#activeForm"\)\)/);
+});
+
+test("X close, Cancel, and calendar cleanup are wired for all modals", () => {
+  assert.match(markup, /type="button" class="close-btn" id="modalClose"/);
+  assert.match(app, /\$\("#modalClose"\)\.onclick = closeModal;/);
+  assert.match(app, /\$\("#cancelModal"\)\.onclick = closeModal;/);
+  assert.match(app, /function closeModal\(\)/);
+  assert.match(app, /voyafundraCalendar\?\.closeAll\(\)/);
+  assert.match(app, /voyafundraV2\?\.status/);
+  assert.match(app, /#\s*modalLayer|modalPointerStartedOutside/);
+});
+
+test("date picker rejects invalid calendar days and supports leap years", () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(parseDate("2028-02-29"))),
+    { year: 2028, month: 1, day: 29 });
+  assert.equal(parseDate("2027-02-29"), null);
+  assert.equal(parseDate("2026-04-31"), null);
+  assert.equal(parseDate("not-a-date"), null);
+  assert.equal(daysInMonth(2028, 1), 29);
+  assert.equal(daysInMonth(2027, 1), 28);
+});
+
+test("calendar moves across December/January boundaries", () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(shiftMonth(2026, 11, 1))),
+    { year: 2027, month: 0 });
+  assert.deepEqual(JSON.parse(JSON.stringify(shiftMonth(2026, 0, -1))),
+    { year: 2025, month: 11 });
+  assert.equal(mondayIndex(2026, 10, 1), 6);
+});
+
+test("month picker preserves ISO values for FormData", () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(parseMonth("2026-11"))),
+    { year: 2026, month: 10 });
+  assert.equal(parseMonth("2026-13"), null);
+  assert.equal(dateLabel("2026-11", "month"), "November 2026");
+  assert.equal(dateLabel("2026-11-01", "date"), "1 Nov 2026");
+  assert.match(calendar, /input\.type = "hidden"/);
+  assert.match(calendar, /input\.dispatchEvent\(new Event\("change"/);
+});
+
+test("calendar uses the app's existing theme variables and iPhone-safe styling", () => {
+  for (const token of ["--surface", "--input-bg", "--text", "--border-strong", "--primary"]) {
+    assert.ok(css.includes("var(" + token + ")"));
+  }
+  assert.match(css, /\.vf-calendar-panel\[hidden\]/);
+  assert.match(css, /max-width: 700px/);
+  assert.match(calendar, /panel\.closest\("\.modal"\)/);
+  assert.match(calendar, /key === "Escape"/);
+  assert.doesNotMatch(calendar, /fetch\(|supabaseClient|localStorage/);
+});
+````````
+
+### SOURCE: `tests/trip-insights.test.cjs`
+
+Source Git blob: `7ab6dcc9b62ac367b5826ae05fd2ad0b6b298505` · 7154 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), path = require("node:path");
+const vm = require("node:vm");
+const root = path.resolve(__dirname, "..");
+const code = fs.readFileSync(path.join(root, "trip-insights.js"), "utf8");
+const features = fs.readFileSync(path.join(root, "trip-features.js"), "utf8");
+const ctx = vm.createContext({ window: {}, Date, Number, Math });
+vm.runInContext(code + "\n" + features, ctx);
+const api = ctx.window.voyafundraInsights;
+const ui = ctx.window.voyafundraFeatures;
+const trip = {
+  id: "a", name: "Japan", destination: "Tokyo", departure: "2027-01-15",
+  budget: 34000, status: "Planning",
+  people: [
+    { id: "p1", name: "A", monthlyTarget: 3000 },
+    { id: "p2", name: "B", monthlyTarget: 4000 }
+  ],
+  savings: [
+    { id: "s1", month: "Nov 2026",
+      contributions: { p1: {planned:3000,saved:2000}, p2:{planned:4000,saved:1000} } },
+    { id: "s2", month: "Dec 2026",
+      contributions: { p1: {planned:3000,saved:0}, p2:{planned:4000,saved:0} } },
+  ],
+  options: [
+    { id:"o1",name:"Option A",ticket:8000,dollars:500,rate:15,stay:3000,other:1000 },
+    { id:"o2",name:"Option B",ticket:10000,dollars:200,rate:15,stay:4000,other:600 },
+  ],
+};
+test("calendar countdown is timezone-stable, includes today and past dates", () => {
+  assert.equal(api.countdown("2027-01-15", "2027-01-14").days, 1);
+  assert.equal(api.countdown("2027-01-15", "2027-01-15").phase, "today");
+  assert.equal(api.countdown("2027-01-15", "2027-01-16").days, -1);
+  assert.equal(api.countdown("2024-02-29", "2024-02-28").days, 1);
+  assert.equal(api.countdown("2027-02-29", "2027-02-28").phase, "unset");
+  assert.equal(api.countdown("", "2027-01-01").phase, "unset");
+});
+
+test("savings insights preserve existing contributions and define monthly goal", () => {
+  const forecast = api.savingsForecast(trip, "2026-11-08");
+  assert.equal(forecast.saved, 3000);
+  assert.equal(forecast.remaining, 31000);
+  assert.equal(forecast.monthlyTarget, 7000);
+  assert.equal(forecast.remainingMonths, 3);
+  assert.equal(forecast.monthlyNeeded, 10333.33);
+  assert.equal(forecast.onTrack, false);
+  assert.equal(forecast.history[0].planned, 7000);
+  assert.equal(forecast.history[0].saved, 3000);
+  assert.equal(forecast.savingsHistory, undefined);
+  const complete = api.savingsForecast({ budget: 10, savings:[], people:[] },
+    "2026-11-08");
+  assert.equal(complete.monthlyNeeded, null);
+});
+
+test("travel costs use one alternative, with currency conversion counted once", () => {
+  const cheapest = api.cheapestTravelOption(trip);
+  assert.equal(cheapest.name, "Option B");
+  assert.equal(cheapest.exchange, 3000);
+  assert.equal(cheapest.total, 17600);
+  assert.equal(cheapest.budgetLeft, 16400);
+  assert.equal(cheapest.overBudget, false);
+  assert.equal(api.cheapestTravelOption({ options:[] }), null);
+});
+
+test("legacy savers and saved values remain supported", () => {
+  const old = { budget: 1000, personA: "W", personB: "H",
+    savings:[{id:"1",month:"Jan 2027",savedA:200,savedB:50,planA:500,planB:500}] };
+  const x = api.savingsForecast(old, "2026-11-08");
+  assert.equal(x.saved, 250);
+  assert.equal(x.history[0].planned, 1000);
+});
+
+test("checklist summary and starter tasks remain optional", () => {
+  assert.equal(api.checklistSummary(trip).total, 0);
+  assert.equal(api.STARTER_CHECKLIST.length >= 5, true);
+  const sum = api.checklistSummary({
+    checklist:[{done:true},{done:false},{done:true}]
+  });
+  assert.equal(sum.done, 2);
+  assert.equal(sum.percent, 67);
+});
+
+test("rendered insights and checklist escape untrusted strings", () => {
+  const unsafe = { ...trip, options:[{...trip.options[0],name:'<script>alert(1)</script>'}],
+    checklist:[{id:"t1",title:"<img src=x onerror=alert(1)>",done:false,dueDate:""}] };
+  const html=ui.renderInsights(unsafe)+ui.renderChecklist(unsafe);
+  assert.doesNotMatch(html,/<script>|<img src=x/);
+  assert.match(html,/&lt;script&gt;/);
+  assert.match(html,/&lt;img/);
+  assert.match(html,/Budget &amp; savings insights/);
+  assert.match(html,/aria-pressed="false"/);
+  assert.match(ui.cardCountdown(trip),/until departure|Departure was/);
+});
+
+test("checklist starter, toggle, edit, delete actions use the per-trip save path", () => {
+  const t={...trip,checklist:[]};
+  const events=[];
+  let submit;
+  let counter=0;
+  const app={
+    generateId(){return "g-"+(++counter);},
+    saveTrips(id){events.push("save:"+id);return Promise.resolve(true);},
+    notify(msg){events.push("notice:"+msg);},
+    render(){events.push("render");},
+    field(name){return "<input name='"+name+"'>";},
+    selectField(name){return "<select name='"+name+"'></select>";},
+    showModal(title,body,handler){submit=handler;events.push("modal");},
+    confirmRemove(prompt,fn){fn();events.push("confirmed");app.saveTrips(t.id);app.render();},
+  };
+  assert.equal(ui.handleChecklistAction("checklist-starter",t,null,app),true);
+  assert.equal(t.checklist.length,api.STARTER_CHECKLIST.length);
+  const id=t.checklist[0].id;
+  ui.handleChecklistAction("checklist-toggle",t,id,app);
+  assert.equal(t.checklist[0].done,true);
+  ui.handleChecklistAction("checklist-edit",t,id,app);
+  assert.equal(submit({taskTitle:"Ticket confirmed",taskDue:"2027-01-01",taskCategory:"Bookings",taskPriority:"High"}),true);
+  assert.equal(t.checklist[0].title,"Ticket confirmed");
+  assert.equal(t.checklist[0].dueDate,"2027-01-01");
+  ui.handleChecklistAction("checklist-add",t,"",app);
+  assert.equal(submit({taskTitle:"",taskDue:""}),false);
+  assert.equal(submit({taskTitle:"Pack bags",taskDue:"",taskCategory:"Packing",taskPriority:"Normal"}),true);
+  assert.equal(t.checklist.length,api.STARTER_CHECKLIST.length+1);
+  ui.handleChecklistAction("checklist-delete",t,id,app);
+  assert.equal(t.checklist.some(x=>x.id===id),false);
+  assert.ok(events.some(x=>x==="save:a"));
+});
+
+test("international and weekend templates add tasks without duplicating existing ones",()=>{
+ const t={id:"trip-a",checklist:[{id:"existing",title:"Check passport validity",done:true}]};
+ const events=[];let submit;let id=0;
+ const app={
+   generateId(){return "new-"+(++id);},
+   saveTrips(tripId){events.push("save:"+tripId);return Promise.resolve(true);},
+   notify(text){events.push(text);},
+   render(){events.push("render");},
+   selectField(){return "<select name='taskTemplate'></select>";},
+   showModal(_,__,handler){submit=handler;},
+ };
+ ui.handleChecklistAction("checklist-template",t,null,app);
+ assert.equal(submit({taskTemplate:"International travel"}),true);
+ assert.equal(t.checklist.filter(x=>x.title==="Check passport validity").length,1);
+ assert.ok(t.checklist.some(x=>x.title.includes("visa")));
+ assert.ok(t.checklist.some(x=>x.category==="Documents"));
+ assert.ok(events.includes("save:trip-a"));
+ const length=t.checklist.length;
+ assert.equal(submit({taskTemplate:"International travel"}),false);
+ assert.equal(t.checklist.length,length);
+ ui.handleChecklistAction("checklist-template",t,null,app);
+ assert.equal(submit({taskTemplate:"Weekend getaway"}),true);
+ assert.ok(t.checklist.some(x=>x.title==="Pack essentials"));
+});
+````````
+
+### SOURCE: `tests/trip-v2-core.test.cjs`
+
+Source Git blob: `29986de29cf3fc84414267bb24c9cc96532da14a` · 7033 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const root=path.resolve(__dirname,"..");
+const code=fs.readFileSync(path.join(root,"trip-v2-core.js"),"utf8");
+const ctx=vm.createContext({window:{},Date,Number,Math});
+vm.runInContext(code,ctx);
+const c=ctx.window.voyafundraV2Core;
+const plain=x=>JSON.parse(JSON.stringify(x));
+
+test("expense calculator records actual MVR and exchange-rate snapshot",()=>{
+ const x=c.expenseInput({expense_date:"2026-11-09",description:"Hotel",
+  category:"Accommodation",original_amount:"100.20",currency:"USD",
+  exchange_rate:"15.42",entry_type:"expense",payment_status:"paid",
+  notes:"",booking_id:"booking-1"});
+ assert.equal(x.amount_mvr,1545.08);
+ assert.equal(x.exchange_rate,15.42);
+ assert.equal(x.booking_id,"booking-1");
+ assert.equal(c.expenseInput({...x,currency:"MVR",exchange_rate:99}).exchange_rate,1);
+});
+
+test("refunds affect net spending only when completed; planned costs are separate",()=>{
+ const rows=[
+  {category:"Flights",amount_mvr:4500,entry_type:"expense",payment_status:"paid"},
+  {category:"Food",amount_mvr:1500,entry_type:"expense",payment_status:"planned"},
+  {category:"Flights",amount_mvr:500,entry_type:"refund",payment_status:"paid"}
+ ];
+ const sum=c.expenseSummary(rows,10000);
+ assert.equal(sum.spent,4000);
+ assert.equal(sum.planned,1500);
+ assert.equal(sum.refunds,500);
+ assert.equal(sum.remaining,6000);
+ assert.equal(sum.categories.find(x=>x.category==="Flights").actual,4000);
+});
+
+test("zero expense, invalid date, rate, currency and future-dated refunds are rejected",()=>{
+ const valid={expense_date:"2026-11-09",description:"Test",category:"Food",
+  original_amount:0,currency:"MVR",entry_type:"expense",payment_status:"paid"};
+ assert.equal(c.expenseInput(valid).amount_mvr,0);
+ assert.throws(()=>c.expenseInput({...valid,expense_date:"2026-02-30"}),/date/);
+ assert.throws(()=>c.expenseInput({...valid,currency:"EUR"}),/currency/);
+ assert.throws(()=>c.expenseInput({...valid,currency:"USD",exchange_rate:0}),/rate/);
+ assert.throws(()=>c.expenseInput({...valid,original_amount:-1}),/non-negative/);
+ assert.throws(()=>c.expenseInput({...valid,entry_type:"refund",payment_status:"planned"}),/Refunds/);
+ assert.throws(()=>c.expenseInput({...valid,original_amount:""}),/valid amount/);
+});
+
+test("plan events validate local date/times and prevent backwards durations",()=>{
+ const valid={kind:"hotel",title:"Check in",start_date:"2027-01-12",
+  start_time:"14:00",end_date:"2027-01-14",end_time:"10:00",
+  time_zone:"Asia/Colombo",booking_status:"confirmed",committed_mvr:1500};
+ assert.equal(c.itineraryInput(valid).start_time,"14:00");
+ assert.throws(()=>c.itineraryInput({...valid,end_date:"2027-01-10"}),/End date/);
+ assert.throws(()=>c.itineraryInput({...valid,start_time:"25:00"}),/24-hour/);
+ assert.throws(()=>c.itineraryInput({...valid,title:""}),/title/);
+ assert.throws(()=>c.itineraryInput({...valid,kind:"bad"}),/type/);
+});
+
+test("itinerary sorting groups by day and local time without changing records",()=>{
+ const rows=[{start_date:"2027-01-10",start_time:"14:00",title:"B"},
+  {start_date:"2027-01-09",start_time:null,title:"A"},
+  {start_date:"2027-01-10",start_time:"07:00",title:"C"}];
+ const groups=plain(c.groupItinerary(rows));
+ assert.equal(groups.length,2);
+ assert.equal(groups[0].date,"2027-01-09");
+ assert.equal(groups[1].items[0].title,"C");
+ assert.equal(rows[0].title,"B");
+});
+
+test("saver forecasts retain historical contributions and count local months",()=>{
+ const trip={budget:10000,departure:"2027-01-12",
+  people:[{id:"p",name:"A",monthlyTarget:2500}],
+  savings:[{month:"Nov 2026",contributions:{p:{saved:1500,planned:2500}}}]};
+ const f=c.saverForecast(trip,"2026-11-09");
+ assert.equal(f.remaining,8500);
+ assert.equal(f.months,3);
+ assert.equal(f.requiredMonthly,2833.33);
+ assert.equal(f.people[0].saved,1500);
+ assert.equal(f.people[0].projectedAdditional,7500);
+});
+
+test("categories, overdue tasks and CSV formula injection are handled safely",()=>{
+ const trip={budget:2000,budgetCategories:{Flights:800,Food:500},
+  checklist:[{id:"1",title:"Visa",done:false,dueDate:"2026-11-01"},
+    {id:"2",title:"Pack",done:true,dueDate:"2026-11-10"}]};
+ const rows=[{category:"Flights",amount_mvr:300,payment_status:"paid",entry_type:"expense"}];
+ const cats=plain(c.categoryBudgets(trip,rows));
+ assert.equal(cats[0].variance,500);
+ assert.equal(c.checklistUpcoming(trip,"2026-11-09")[0].overdue,true);
+ assert.ok(c.csvSafe('=HYPERLINK("x")').startsWith('"\'='));
+ assert.equal(c.dateValid("2027-02-29"),false);
+ assert.equal(c.dateValid("2028-02-29"),true);
+});
+
+test("version 2 integration loads before auth and prevents unsafe refresh or logout",()=>{
+ const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
+ const app=fs.readFileSync(path.join(root,"app.js"),"utf8");
+ const auth=fs.readFileSync(path.join(root,"auth.js"),"utf8");
+ const pwa=fs.readFileSync(path.join(root,"pwa-updates.js"),"utf8");
+ for(const asset of ["trip-v2.js","trip-v2-core.js","trip-v2-drafts.js","trip-v2.css"])
+   assert.ok(html.includes(asset),asset);
+ assert.ok(html.indexOf('src="trip-v2-core.js"')<
+   html.indexOf('src="trip-v2.js"'));
+ assert.ok(html.indexOf('src="trip-v2.js"')<
+   html.indexOf('src="auth.js"'));
+ assert.match(app,/voyafundraV2\?\.enhanceTrip/);
+ assert.match(app,/voyafundraV2\?\.load/);
+ assert.match(auth,/v2Status\?\.unconfirmed/);
+ assert.match(pwa,/voyafundraV2\?\.status/);
+});
+
+test("legacy two-person contributions remain visible in new savings panel",()=>{
+  const old={budget:5000,departure:"2027-01-09",personA:"A",personB:"B",
+    savings:[{month:"Nov 2026",savedA:300,savedB:450,planA:500,planB:600}]};
+  const data=plain(c.saverForecast(old,"2026-11-09"));
+  assert.equal(data.totalSaved,750);
+  assert.equal(data.people[0].saved,300);
+  assert.equal(data.people[1].saved,450);
+  assert.equal(data.people[0].name,"A");
+});
+
+test("USD conversion uses stored six-digit rate before rounding MVR",()=>{
+  const form={expense_date:"2026-11-09",description:"Conversion",
+    category:"Other",original_amount:999999,currency:"USD",
+    exchange_rate:15.123456789,entry_type:"expense",payment_status:"paid"};
+  const x=c.expenseInput(form);
+  assert.equal(x.exchange_rate,15.123457);
+  assert.equal(x.amount_mvr,15123441.88);
+  assert.throws(()=>c.expenseInput({...form,exchange_rate:0.0000001}),/too small/);
+});
+
+test("recovery reuses the same expense and itinerary record identifiers",()=>{
+  const script=fs.readFileSync(path.join(root,"trip-v2.js"),"utf8");
+  assert.match(script,/const formRecord = existing \|\| \{ id: generateId\(\), revision: null \}/);
+  assert.match(script,/const original=remote\?/);
+  assert.match(script,/\{id:draft\.id,revision:null\}/);
+  assert.match(script,/if \(!confirmed\) throw Error/);
+  assert.match(fs.readFileSync(path.join(root,"app.js"),"utf8"),
+    /Wait for the current expense or itinerary save to finish/);
+});
+````````
