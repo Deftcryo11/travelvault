@@ -5407,3 +5407,659 @@ Source Git blob: `97f1dcb2b11b57e20cf1f75ccf02603150239ade` · 17451 original UT
   </body>
 </html>
 ````````
+
+### SOURCE: `manifest.webmanifest`
+
+Source Git blob: `352e66ffc4ee8d25d5f885a299da59727a85d1b4` · 665 original UTF-8 bytes.
+
+````````json
+{
+  "name": "Voyafundra - Travel Planner",
+  "short_name": "Voyafundra",
+  "description": "Plan journeys, compare travel costs and track savings.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#102b4e",
+  "theme_color": "#102b4e",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
+````````
+
+### SOURCE: `mobile.css`
+
+Source Git blob: `88e8cfc605e0c89c472726bebcb4fb1aec0555f2` · 6205 original UTF-8 bytes.
+
+````````css
+/* Voyafundra: mobile layout. Desktop styles remain in styles.css. */
+.mobile-nav { display: none; }
+html { -webkit-text-size-adjust: 100%; }
+body { overscroll-behavior-x: none; }
+button, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+@media (max-width: 700px) {
+  .app-shell { display: block; min-height: 100dvh; }
+  .sidebar { display: flex; justify-content: center; align-items: center; width: 100%; min-height: 0; padding: 12px 16px; border-bottom: 1px solid var(--sidebar-border); }
+  .sidebar .brand { margin: 0; font-size: 20px; }
+  .sidebar .side-label, .sidebar .nav-link, .sidebar .sidebar-bottom { display: none; }
+  .main { max-width: 100%; padding: 20px 16px calc(105px + env(safe-area-inset-bottom, 0px)); }
+  .topbar { flex-direction: column; align-items: stretch; gap: 14px; }
+  .topbar h1 { font-size: 27px; overflow-wrap: anywhere; }
+  .topbar-info p { font-size: 13px; }
+  .topbar-actions { width: 100%; }
+  .topbar-actions-row { display: flex; width: 100%; gap: 10px; }
+  .topbar-actions-row > button { flex: 1 1 0; min-width: 0; min-height: 44px; }
+  .topbar-actions .new-trip-btn { display: inline-flex; align-items: center; justify-content: center; width: min(100%, 210px); min-height: 44px; margin: 0 0 0 auto; font-weight: 750; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat { min-width: 0; padding: 16px 12px; }
+  .stat-value { font-size: clamp(17px, 4.5vw, 23px); overflow-wrap: anywhere; }
+  .trip-grid { grid-template-columns: minmax(0, 1fr); }
+  .trip-card { width: 100%; padding: 18px; }
+  .card-bottom { gap: 10px; }
+  .card-bottom > div { min-width: 0; }
+  .card-bottom strong { display: block; overflow-wrap: anywhere; }
+  .detail-actions, .panel-head { flex-wrap: wrap; }
+  .detail-actions .btn { min-height: 44px; }
+  .panel { padding: 16px 14px; }
+  .panel-head h2 { font-size: 18px; }
+  .panel-head .btn { min-height: 44px; }
+  .table-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .data-table { min-width: 650px; font-size: 12px; }
+  .modal-layer { align-items: end; padding: 0; }
+  .modal { width: 100%; max-width: 100%; max-height: 88dvh; padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .modal-header { position: sticky; top: -20px; z-index: 5; padding: 8px 0 14px; background: var(--surface); }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .field input, .field select, .field textarea, .auth-card input { min-height: 46px; max-width: 100%; font-size: 16px; }
+  .modal-actions { position: sticky; bottom: 0; padding-top: 12px; background: var(--surface); }
+  .modal-actions .btn { flex: 1; min-height: 46px; }
+  .saver-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .saver-row .field label { font-size: 12px; }
+  .saver-remove { width: 100%; min-height: 42px; }
+  .location-option { min-height: 44px; }
+  .auth-screen { min-height: 100dvh; padding: max(20px, env(safe-area-inset-top, 0px)) 18px max(20px, env(safe-area-inset-bottom, 0px)); }
+  .auth-card { width: 100%; padding: 28px 20px; }
+  .toast { left: 16px; right: 16px; bottom: calc(85px + env(safe-area-inset-bottom, 0px)); text-align: center; }
+  .mobile-nav:not([hidden]) { position: fixed; z-index: 25; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 65px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -6px 24px rgba(0, 0, 0, .08); }
+  .mobile-nav-item { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; min-width: 0; min-height: 48px; padding: 5px; background: transparent; color: var(--text-secondary); border: 0; border-radius: 12px; font-size: 11px; font-weight: 700; }
+  .mobile-nav-icon { font-size: 24px; line-height: 1; }
+  .mobile-nav-item.active { background: var(--surface-alt); color: var(--primary); }
+  body:not(.authenticated) .mobile-nav, body.auth-pending .mobile-nav, body:has(.modal-layer:not(.hidden)) .mobile-nav { display: none !important; }
+  .footer { text-align: center; line-height: 1.5; }
+}
+@media (max-width: 380px) {
+  .main { padding-left: 12px; padding-right: 12px; }
+  .stat { padding: 13px 10px; }
+  .stat-value { font-size: 17px; }
+  .topbar-actions-row > button { font-size: 12px; padding: 8px; }
+}
+
+/* Phone navigation: brand + compact account controls, action in content. */
+@media (max-width: 700px) {
+  .sidebar#appSidebar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 8px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+    min-height: 64px;
+  }
+  .sidebar#appSidebar .brand {
+    margin: 0;
+    min-width: 0;
+    font-size: clamp(16px, 4.6vw, 20px);
+    letter-spacing: -0.6px;
+  }
+  #appSidebar .brand-icon {
+    width: 30px;
+    height: 30px;
+    margin-right: 2px;
+    font-size: 19px;
+  }
+  #appSidebar #accountActions {
+    display: flex;
+    flex: 0 0 auto;
+    width: auto;
+    gap: 7px;
+    align-items: center;
+    margin-left: auto;
+  }
+  #appSidebar #accountActions > button {
+    flex: none;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    width: 42px;
+    height: 42px;
+    min-height: 42px;
+    padding: 0;
+    border-radius: 12px;
+  }
+  #appSidebar #accountActions #themeLabel { display: none; }
+  #appSidebar #accountActions #themeIcon { font-size: 19px; }
+  #appSidebar #logoutBtn { font-size: 0; }
+  #appSidebar #logoutBtn::before {
+    content: "⎋";
+    font-size: 24px;
+    line-height: 1;
+  }
+  .topbar-actions { align-items: flex-end; gap: 0; }
+  .topbar-actions .new-trip-btn { max-width: 210px; }
+  .mobile-nav:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 380px) {
+  #appSidebar #accountActions > button { width: 39px; height: 39px; min-height: 39px; }
+  #appSidebar #accountActions { gap: 5px; }
+  #appSidebar .brand { font-size: 16px; }
+  .topbar-actions .new-trip-btn { max-width: 100%; }
+}
+````````
+
+### SOURCE: `mobile.js`
+
+Source Git blob: `3a1c5c6fa41a6639067b73b004c40b45adf245f5` · 2950 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+/* iPhone bottom navigation calls the existing application controls.
+   No authentication, database, or trip logic is duplicated here. */
+(function initMobileNavigation() {
+  const nav = document.getElementById("mobileNav");
+  const trips = document.getElementById("allTripsNav");
+  const history = document.getElementById("historyNav");
+  const settings = document.getElementById("settingsNav");
+  const content = document.getElementById("appContent");
+  if (!nav || !trips || !history || !content) return;
+
+  function syncNavigation() {
+    const active = settings?.classList.contains("active") ? "settings" :
+      history.classList.contains("active") ? "history" : "trips";
+    nav.querySelectorAll("[data-mobile-action]").forEach((button) => {
+      const selected = button.dataset.mobileAction === active;
+      button.classList.toggle("active", selected);
+      if (selected) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+  }
+
+  nav.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-mobile-action]");
+    if (!button) return;
+    switch (button.dataset.mobileAction) {
+      case "trips": trips.click(); break;
+      case "history": history.click(); break;
+      default: return;
+    }
+    syncNavigation();
+    document.querySelector(".main")?.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo(0, 0);
+  });
+
+  trips.addEventListener("click", syncNavigation);
+  history.addEventListener("click", syncNavigation);
+  settings?.addEventListener("click", syncNavigation);
+  new MutationObserver(syncNavigation).observe(content, { childList: true });
+  new MutationObserver(() => {
+    nav.hidden = !document.body.classList.contains("authenticated");
+  }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  nav.hidden = !document.body.classList.contains("authenticated");
+  syncNavigation();
+})();
+
+
+/* Move the existing controls (not clones) beside the brand on phones.
+   Preserves all theme and logout listeners when switching screen sizes. */
+(function placeAccountActions() {
+  const sidebar = document.getElementById("appSidebar");
+  const actions = document.getElementById("accountActions");
+  const originalParent = document.querySelector(".topbar-actions");
+  const firstChild = originalParent?.firstElementChild;
+  if (!sidebar || !actions || !originalParent || firstChild !== actions) return;
+  const mobile = window.matchMedia("(max-width: 700px)");
+
+  function arrange() {
+    if (mobile.matches) {
+      sidebar.appendChild(actions);
+    } else if (actions.parentNode !== originalParent) {
+      originalParent.insertBefore(actions, originalParent.firstChild);
+    }
+  }
+  if (typeof mobile.addEventListener === "function") {
+    mobile.addEventListener("change", arrange);
+  } else if (typeof mobile.addListener === "function") {
+    mobile.addListener(arrange);
+  }
+  arrange();
+})();
+````````
+
+### SOURCE: `pwa-updates.js`
+
+Source Git blob: `cbfaf633ed81ad468e143aa627e7bb2c79a940a1` · 6748 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+/*
+  Voyafundra update prompt, adapted from Penvoria's user-approved update UX.
+  Compare the deployed application's public, same-origin source assets.
+  This avoids service-worker caching private trips and works for both browser
+  and iPhone Home Screen installs. A changed deployed asset prompts to reload.
+*/
+(() => {
+  const notice = document.getElementById("versionUpdateNotice");
+  const applyButton = document.getElementById("applyVersionUpdate");
+  const laterButton = document.getElementById("deferVersionUpdate");
+  const message = document.getElementById("versionUpdateMessage");
+  if (!notice || !applyButton || !laterButton || !message) return;
+
+  // Detect HTML, desktop/mobile styling, authentication and app code changes.
+  // Fetch source files without involving any private Supabase data.
+  const FILES = [
+    "index.html", "app.js", "auth.js", "styles.css",
+    "mobile.css", "mobile.js", "experience.css", "experience.js",
+    "trip-calendar.js", "trip-calendar.css", "conflict-recovery.js",
+    "recovery-drafts.js", "trip-insights.js", "trip-features.js",
+    "trip-features.css", "trip-backup.js",
+    "trip-v2.js", "trip-v2-core.js", "trip-v2-drafts.js",
+    "trip-v2.css",
+    "pwa-updates.js", "manifest.webmanifest"
+  ];
+  const CHECK_INTERVAL_MS = 120000;
+  let baseline = null;
+  let pendingVersion = null;
+  let dismissedVersion = null;
+  let checking = false;
+  let applying = false;
+
+  // Lightweight deterministic hash. Not a security hash; only change detection.
+  function fingerprint(value) {
+    let hash = 2166136261;
+    for (let index = 0; index < value.length; index += 1) {
+      hash ^= value.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(16);
+  }
+
+  async function deployedVersion() {
+    // A protected Vercel preview may redirect assets to Vercel SSO.
+    // If any asset is inaccessible, skip this check rather than showing
+    // a misleading update prompt.
+    const parts = await Promise.all(FILES.map(async (path) => {
+      const assetUrl = new URL(path, document.baseURI);
+      const response = await fetch(assetUrl, {
+        method: "GET",
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "follow"
+      });
+      const finalUrl = new URL(response.url);
+      if (!response.ok || finalUrl.origin !== location.origin ||
+          finalUrl.pathname !== assetUrl.pathname) {
+        throw new Error("Update check asset unavailable: " + path);
+      }
+      const source = await response.text();
+      return path + ":" + source.length + ":" + fingerprint(source);
+    }));
+    return fingerprint(parts.join("|"));
+  }
+
+  function blocker() {
+    if (!navigator.onLine) return "Reconnect to the internet before updating.";
+    if (document.body.classList.contains("auth-pending")) {
+      return "Finish loading your account before updating.";
+    }
+    if (document.body.classList.contains("authenticated")) {
+      if (typeof cloudReady === "undefined" || !cloudReady) {
+        return "Your cloud workspace is still loading.";
+      }
+      if (typeof cloudSaveError !== "undefined" && cloudSaveError) {
+        return "A cloud save failed. Resolve unsaved trip changes before updating.";
+      }
+      if (typeof cloudWritesPending !== "undefined" && cloudWritesPending > 0) {
+        return "Trip changes are still saving. Try again when all changes are saved.";
+      }
+      if (typeof cloudUnsavedTripIds !== "undefined" &&
+          cloudUnsavedTripIds.size > 0) {
+        return "Unconfirmed trip edits must be resolved before updating.";
+      }
+      if (typeof cloudRecoveryPendingDrafts !== "undefined" &&
+          cloudRecoveryPendingDrafts.length > 0) {
+        return "Review saved recovery drafts before updating.";
+      }
+      if (typeof cloudRecoveryReadError !== "undefined" &&
+          cloudRecoveryReadError) {
+        return "Recovery storage must be checked before updating.";
+      }
+      if (window.voyafundraV2?.status?.().unconfirmed) {
+        return "Resolve unconfirmed expense and itinerary drafts before updating.";
+      }
+    }
+    const modal = document.getElementById("modalLayer");
+    if (modal && !modal.classList.contains("hidden")) {
+      return "Finish or close the trip editor before updating.";
+    }
+    return null;
+  }
+
+  async function checkForUpdate() {
+    if (checking || !navigator.onLine || document.hidden || applying) return;
+    checking = true;
+    try {
+      const version = await deployedVersion();
+      if (baseline === null) {
+        baseline = version;
+      } else if (version !== baseline) {
+        pendingVersion = version;
+        if (version !== dismissedVersion) {
+          notice.hidden = false;
+          message.textContent = "";
+        }
+      } else {
+        pendingVersion = null;
+        notice.hidden = true;
+      }
+    } catch (error) {
+      // Authentication-protected previews and transient network errors
+      // should not interrupt a running trip editor.
+      console.debug("Voyafundra update check unavailable:", error.message);
+    } finally {
+      checking = false;
+    }
+  }
+
+  applyButton.addEventListener("click", async () => {
+    if (applying || !pendingVersion) return;
+    applying = true;
+    applyButton.disabled = true;
+    message.textContent = "Checking trip changes before updating...";
+
+    try {
+      // Wait for queued writes and respect any cloud error.
+      if (typeof waitForCloudSaves === "function") {
+        await waitForCloudSaves();
+      }
+      const reason = blocker();
+      if (reason) {
+        message.textContent = reason;
+        return;
+      }
+      // The selected update should still exist on the server.
+      const latest = await deployedVersion();
+      if (latest === baseline) {
+        message.textContent = "The update is no longer available.";
+        pendingVersion = null;
+        notice.hidden = true;
+        return;
+      }
+      message.textContent = "Opening the updated version...";
+      window.location.reload();
+    } catch (error) {
+      message.textContent = "Update paused: " + (error.message || String(error));
+    } finally {
+      applying = false;
+      applyButton.disabled = false;
+    }
+  });
+
+  laterButton.addEventListener("click", () => {
+    dismissedVersion = pendingVersion;
+    notice.hidden = true;
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void checkForUpdate();
+  });
+  window.addEventListener("focus", () => void checkForUpdate());
+  window.addEventListener("online", () => void checkForUpdate());
+
+  // Initial snapshot then periodic checks; no automatic page reload.
+  void checkForUpdate();
+  setInterval(() => void checkForUpdate(), CHECK_INTERVAL_MS);
+})();
+````````
+
+### SOURCE: `README.md`
+
+Source Git blob: `dc6ba51fc1eb29a9288280fa55d35a9fc7f06048` · 5547 original UTF-8 bytes.
+
+````````markdown
+# Voyafundra
+
+Voyafundra is a responsive travel budget, savings and checklist planner. The frontend uses plain HTML, CSS and JavaScript. Supabase provides authentication and per-user trip storage; Vercel hosts the site.
+
+## Features
+
+- Separate trips with Planning, Upcoming and Completed status and a history view.
+- A multi-person savings tracker with monthly targets and recorded contributions.
+- Savings insights: monthly amount needed before departure, recent planned-versus-saved progress, and travel budget comparison.
+- Travel options: ticket price in MVR, USD purchased at a manually entered bank rate, stay and extras.
+- Countdown to each trip's departure date, using the device's calendar date.
+- Editable per-trip travel checklists with completion state and optional due dates.
+- Theme-aware date/month pickers, device theme support and responsive iPhone PWA layout.
+- Actual expense tracking: paid, planned and refunded entries, MVR/USD conversion
+  with saved bank-rate snapshots, category allocations, and expense CSV exports.
+- Trip itineraries and bookings with day-by-day plans, provider references,
+  local travel times, confirmation status and costs kept separate from spending.
+- USD savings purchases: buy dollars from already-recorded MVR savings at
+  a manually entered bank rate on each transaction. A saver’s available MVR
+  decreases by USD bought × its own stored rate, and USD held increases.
+  Conversion is **not** extra savings or a trip expense. Purchase history
+  supports editing/deletion, preserves different exchange rates, and is
+  included in full backups and trip reports.
+- Saved-by-person forecasts and reusable travel checklist templates with
+  categories, priorities and overdue indicators.
+- Per-trip printable/JSON reports and a Settings & Data screen.
+- Version 2 full-account JSON backup of trips, expenses and itinerary records,
+  with create-only restoration and support for earlier Version 1 files.
+- Independent trip saves, server-managed revision checks, unsaved-edit review and local recovery drafts.
+
+## Getting started
+
+1. Open the deployed Voyafundra site and sign up or log in.
+2. Select New Trip. Set a destination, travel dates, budget, savers and savings schedule.
+3. Save and wait for the cloud indicator to confirm all changes have been saved.
+4. Open a trip to compare flight costs, track savings, review budget insights and manage the travel checklist.
+5. Use Data backup & restore to download a private copy of all saved trips or restore missing ones from your own account's backup.
+6. Find completed trips under Completed Trips.
+
+## Financial definitions
+
+All budgets and savings are displayed in MVR.
+
+Estimated travel option cost = ticket MVR + USD purchased × MVR/USD exchange rate + accommodation MVR + extras MVR.
+
+Travel options are alternatives, not cumulative expenses. They are also not treated as spending that has already occurred.
+
+The monthly amount needed is remaining savings divided by the number of calendar months from the current month through the departure month (inclusive). This is a planning estimate, not a guarantee that the target will be met.
+
+## Cloud synchronization and security
+
+The public.trips table stores one JSON trip per user/id, with user ownership enforced by Supabase RLS. The server increments a numeric revision on every insert/update. The current app checks that revision before changing or deleting an existing trip; a stale revision is rejected.
+
+Unconfirmed edits can be reviewed before refreshing, and an emergency draft is attempted in account-scoped browser storage before each trip save. Browser storage is NOT encrypted or a substitute for a private JSON backup. Keep recovery and full backup files private. Old browser tabs running earlier whole-list writers should be closed/refreshed before editing the same trips as the new version.
+
+Import restores only absent trip IDs after confirming the same account and a preview. Existing trip IDs are never overwritten by the import feature.
+
+## Development and testing
+
+This is a static JavaScript app with no build step. Node.js 22 or newer is recommended for the tests. In a shell from the project root, run:
+
+    for file in *.js; do node --check "$file"; done
+    node --test tests/*.test.cjs
+
+On Windows PowerShell, run the checks using a PowerShell-compatible loop:
+
+    Get-ChildItem -Filter *.js | ForEach-Object { node --check $_.FullName }
+    node --test tests/*.test.cjs
+
+Changes are developed and tested on the beta-testing branch. GitHub Actions runs syntax checks and automated regression tests for cloud saves, recovery, savings, checklists and backup validation. Desktop and iPhone UI testing remains an important manual release check.
+
+Vercel hosts deployments and Supabase handles authenticated data. Use disposable test trips for destructive testing when beta and production share the database.
+
+## Current limitations
+
+- No automatic exchange-rate feed or direct banking integration.
+- No fully supported offline synchronization.
+- No automatic field-by-field merge of simultaneous trip changes.
+- Recovery drafts on a device are not synchronized across devices.
+- Full-backup restore inserts only missing trips, expenses and itinerary records;
+  it does not replace existing records and may be partially completed if interrupted.
+- A backup belongs to the account from which it was exported.
+
+Full Voyafundra 2.0 test and release gates are in `docs/v2-release-checklist.md`.
+
+More detail is in docs/data-protection-foundation.md and docs/trip-revisions.md.
+````````
+
+### SOURCE: `recovery-drafts.js`
+
+Source Git blob: `4db850ea2940d0c533a01b648fb915fa2a73afd6` · 4759 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+/*
+ * Per-account, per-trip emergency journal.
+ *
+ * Write synchronously BEFORE starting a cloud request, then remove only after
+ * confirmed successful persistence (or a user's explicit discard).
+ * These drafts are NOT encrypted and remain in this browser's origin storage.
+ * Never store passwords, access tokens, or Supabase secrets here.
+ */
+(() => {
+  const PREFIX = "voyafundra.recovery.v1.";
+  const MAX_ENTRY_BYTES = 400 * 1024;
+  const MAX_ACCOUNT_BYTES = 2 * 1024 * 1024;
+  const MAX_ACCOUNT_DRAFTS = 40;
+
+  const validId = (value) =>
+    typeof value === "string" && value.length > 0 &&
+    value.length <= 150 && /^[A-Za-z0-9_.-]+$/.test(value);
+  const prefixFor = (userId) => {
+    if (!validId(userId)) throw new Error("Invalid account for recovery storage.");
+    return PREFIX + userId + ".";
+  };
+  const storageKey = (userId, tripId) => {
+    if (!validId(tripId)) throw new Error("Invalid trip for recovery storage.");
+    return prefixFor(userId) + tripId;
+  };
+  const byteSize = (value) => new TextEncoder().encode(value).length;
+  const copy = (value) => JSON.parse(JSON.stringify(value));
+
+  function readEntry(userId, tripId) {
+    const raw = localStorage.getItem(storageKey(userId, tripId));
+    if (raw === null) return null;
+    let value;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      throw new Error("A saved recovery draft is damaged. Do not clear site data.");
+    }
+    if (value?.schema !== "voyafundra-recovery-v1" ||
+        value.userId !== userId || value.tripId !== tripId ||
+        typeof value.token !== "string" ||
+        (value.action !== "save" && value.action !== "delete") ||
+        (value.action === "save" && (!value.trip || value.trip.id !== tripId))) {
+      throw new Error("Recovery draft format is invalid. Do not clear site data.");
+    }
+    return value;
+  }
+
+  function list(userId) {
+    const prefix = prefixFor(userId);
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (typeof key === "string" && key.startsWith(prefix)) keys.push(key);
+    }
+    // A missing/damaged entry must not silently be deleted.
+    return keys.sort().map((key) => readEntry(userId, key.slice(prefix.length)));
+  }
+
+  function record(userId, tripId, action, trip, baseVersion) {
+    if (action !== "save" && action !== "delete") {
+      throw new Error("Unsupported recovery draft action.");
+    }
+    const existing = readEntry(userId, tripId);
+    if (action === "save" && (!trip || trip.id !== tripId)) {
+      throw new Error("Recovery draft and trip IDs do not match.");
+    }
+    // Preserve the earliest known cloud version across queued writes.
+    // If the first save was acknowledged but a later one was interrupted,
+    // a stale version will cause an explicit conflict rather than data loss.
+    const token = Date.now().toString(36) + "-" +
+      Math.random().toString(36).slice(2);
+    const entry = {
+      schema: "voyafundra-recovery-v1",
+      userId, tripId, action,
+      trip: action === "save" ? copy(trip) : null,
+      baseVersion: existing ? existing.baseVersion : (baseVersion ?? null),
+      writtenAt: new Date().toISOString(),
+      token,
+    };
+    const raw = JSON.stringify(entry);
+    const size = byteSize(raw);
+    if (size > MAX_ENTRY_BYTES) {
+      throw new Error("Trip draft exceeds the local recovery size limit.");
+    }
+    const current = list(userId).filter((item) => item.tripId !== tripId);
+    if (current.length >= MAX_ACCOUNT_DRAFTS ||
+        current.reduce((total, item) => total + byteSize(JSON.stringify(item)), size) >
+          MAX_ACCOUNT_BYTES) {
+      throw new Error("Local recovery storage is full; export existing drafts.");
+    }
+    localStorage.setItem(storageKey(userId, tripId), raw);
+    if (readEntry(userId, tripId)?.token !== token) {
+      throw new Error("Could not verify that this draft was saved locally.");
+    }
+    return token;
+  }
+
+  function forget(userId, tripId, token) {
+    const existing = readEntry(userId, tripId);
+    if (!existing) return false;
+    // A previous queued save must never erase a newer draft.
+    if (token && existing.token !== token) return false;
+    localStorage.removeItem(storageKey(userId, tripId));
+    if (localStorage.getItem(storageKey(userId, tripId)) !== null) {
+      throw new Error("Could not clear the recovery draft.");
+    }
+    return true;
+  }
+
+  function covers(userId, ids) {
+    try {
+      return ids.every((id) => {
+        const saved = readEntry(userId, id);
+        return !!saved && saved.action === "save" &&
+          saved.trip?.id === id;
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  window.voyafundraDrafts = { record, list, forget, readEntry, covers };
+})();
+````````
