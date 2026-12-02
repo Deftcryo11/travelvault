@@ -3935,3 +3935,1475 @@ database operations.
 
 Production release proceeds only on explicit user authorization.
 ````````
+
+### SOURCE: `docs/trip-revisions.md`
+
+Source Git blob: `c995fd84c009be01e9b9be35bbc1853df13e3867` · 3486 original UTF-8 bytes.
+
+````````markdown
+# Voyafundra server-managed trip revisions
+
+## Applied on existing Supabase project
+
+Migration `20261108113145_add_server_managed_trip_revision` was applied to the
+**existing** TravelVault Supabase project's `public.trips` on 2026-11-08.
+No separate testing database was created.
+
+The migration is additive: a `revision bigint not null default 1` column and
+a `BEFORE INSERT OR UPDATE` trigger were added. The trigger:
+- sets revision to 1 on insert;
+- increments revision from the previous stored revision on update;
+- assigns `updated_at` on the server (strictly increasing even if necessary
+  to advance the microsecond timestamp).
+
+All existing trip records are retained. A full JSON snapshot of the two rows
+was exported privately before migration and **must not be committed to GitHub**.
+
+### New beta client contract
+
+- `loadCloudTrips()` and `refreshCloudTripsSafely()` select `revision`.
+- Each per-trip UPDATE and DELETE filters by `user_id`, `id`, and its
+  last confirmed `revision`. Stale revisions match zero rows.
+- An UPDATE sends only `trip_data` and reads back `updated_at,revision`.
+- New-trip INSERT uses `insert`, never upsert. It reads the server-generated
+  revision from the response.
+- Conflict review checks the current revision before accepting the cloud copy.
+- Choosing to overwrite with a local copy requires explicit user confirmation
+  and a revision-guarded update, so edits made after review are rejected.
+
+### Compatibility and known release gate
+
+Before the beta-to-main release, `main` used full-list upserts and
+snapshot-inferred deletions. The database trigger keeps those older client
+columns compatible but **does not prevent already-open legacy tabs from
+overwriting newer edits or deleting trips inferred from stale snapshots**.
+
+The database revision migration alone is not enough to eliminate those
+legacy-client hazards. Keep production and beta sessions from editing the
+same real trip concurrently; use disposable test trips until the old
+full-list writer is phased out safely. Do not merge until all users' active
+clients are addressed and PC/iPhone end-to-end tests pass.
+
+### Database verification
+
+- Owner-only SELECT/INSERT/UPDATE/DELETE policies were inspected and RLS is on.
+- Two existing trips remained at revision 1 immediately after migration.
+- A disposable authenticated trip INSERT, revision-guarded UPDATE and a
+  stale revision-guarded UPDATE were tested in a rolled-back transaction.
+  Both the increment and the zero-row stale write behavior were verified.
+- No disposable trip record remained afterwards.
+- Supabase security advisors reported one existing configuration warning:
+  leaked-password protection is disabled. Consult:
+  https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection
+
+### Backout / rollback order
+
+1. **First** revert beta frontend to a version using `updated_at` guards,
+   or otherwise pause client edits. Do not drop the revision trigger while
+   revision-dependent beta code is deployed.
+2. Confirm that all trips are backed up and no client is still writing.
+3. To revert server-managed revision support, remove the trigger and
+   function, then drop the revision column **only after confirming no active
+   client needs it**. Dropping a column is destructive to its revision
+   metadata; do not do so automatically.
+4. Keep existing trip rows and `updated_at` values intact.
+
+No rollback was performed. Production `main` code was not changed.
+````````
+
+### SOURCE: `docs/v2-release-checklist.md`
+
+Source Git blob: `20ee0adee9ec5a696ac0a40afaa47dc13969f08e` · 9015 original UTF-8 bytes.
+
+````````markdown
+# Voyafundra 2.0 — Beta rollout and release verification
+
+## Scope
+This beta adds the approved Voyafundra 2.0 feature expansion while retaining
+the existing account, trips, savings records, themes, and iPhone PWA layout.
+
+- Trip workspace tabs: Overview, Budget & Expenses, Savings,
+  Itinerary & Bookings, Checklist.
+- Distinct actual spending vs planned spending vs recorded savings.
+- USD/MVR expense rate snapshots, completed refunds, linked booking IDs,
+  category budgets, per-person savings projections, CSV and printable reports.
+- Itinerary / bookings by day with destination-local times and optional zone,
+  provider, confirmation reference, confirmed/pending/cancelled status.
+- Checklist categories, priorities, due-date sorting, overdue markers and
+  reusable General, International and Weekend templates.
+- Settings & Data view, keeping the two-item iPhone bottom navigation.
+- Version 2 full-account backup containing all three data collections. The
+  import accepts legacy v1 and v2 and **inserts missing records only**.
+
+## Database
+
+Existing Supabase project; no separate test project. Applied migration
+\`20261109041100_add_voyafundra_v2_expenses_and_plan_items\` is additive.
+
+Tables:
+
+- \`public.trips\` (existing, RLS, server revision, JSON trip settings).
+- \`public.trip_expenses\` (new, owner/parent composite FK, RLS, server revision).
+- \`public.trip_plan_items\` (new, owner/parent composite FK, RLS, server revision).
+
+No existing trip rows were intentionally rewritten. The new tables use
+\`ON DELETE CASCADE\` from their parent trip; permanently deleting a trip
+permanently deletes its expense and itinerary records as well.
+
+The new tables support individually revision-guarded INSERT/UPDATE/DELETE.
+If another device edits a record first, the stale operation matches zero rows.
+No shared-account collaboration, fully offline sync, or automatic merge is
+implemented. Keep booking references and exported backups private.
+
+## Required test conditions
+
+Use a **disposable trip** in the existing authenticated account. Do not delete,
+restore, or overwrite trips whose history you want to preserve. Both devices
+should start from an updated beta preview version.
+
+### Stage A — Baseline, login, and existing trip compatibility
+
+- Log in on desktop and iPhone PWA. Existing trips and savings values should
+  match. Dark mode, calendars and open/close form actions must still work.
+- Change and save a disposable trip's budget and a savings entry, refresh and
+  confirm both persist. Confirm cloud status shows fully saved.
+- Inspect a legacy two-saver trip: historical contributions must remain visible.
+- Verify My Trips, Completed Trips, trip details, Settings & Data and back.
+
+### Stage B — Actual expenses and financial rules
+
+- Enter a paid MVR expense, a planned expense, a USD expense with your bank
+  rate, and a paid refund. Check that paid minus refunds equals net spending,
+  planned isn't counted in net spending, and savings remain unchanged.
+- Edit and delete disposable expenses; confirm totals and refresh.
+- Set categories; compare actual vs category budgets and overall budget.
+- Verify empty/invalid dates, negative amounts, zero rates, refunds in planned
+  status, and overlarge amounts are rejected.
+- Export CSV and verify the downloaded data includes currency and rate.
+
+### Stage C — Itinerary and booking linkage
+
+- Add an activity, flight and hotel with local start time, date, provider,
+  booking status and a reference. Verify day sorting.
+- Link one paid expense to a booking. Confirm the booking cost and expense
+  payment are NOT added together as actual spending.
+- Edit an item, cancel a booking and check upcoming count changes.
+- Delete an itinerary item and confirm linked expenses remain as financial
+  records. Check no sensitive card details were entered.
+- Confirm end dates before start dates are rejected.
+
+### Stage D — Savings, checklists and deadline UX
+
+- Verify each saver's recorded amount and monthly target against known values.
+- Test missing departure dates, departure today, past trips, and overdue tasks.
+- Add an International checklist template, then add it again: no duplicates.
+- Add Weekend template; edit category, priority, due date, mark complete, and
+  verify order/overdue highlighting after refresh.
+- Confirm the existing standalone savings editor remains available.
+
+### Stage D2 — USD savings conversion ledger
+
+- Use a disposable trip with MVR 8,000 already recorded as savings.
+  Purchase USD 200 at MVR 15.40/USD. Expected: MVR 3,080 exchanged,
+  MVR 4,920 still available, USD 200 held, goal progress unchanged.
+- Purchase another USD 50 at MVR 15.70. Expected: MVR 3,865 total
+  exchanged, MVR 4,135 available, USD 250 held; the first rate remains
+  15.40 and the weighted historical rate is 15.46.
+- Verify purchases are assigned to the correct saver and cannot exceed that
+  saver's recorded MVR contributions (even if another saver has funds).
+- Edit and delete one purchase. Check USD holdings and MVR balances
+  recalculate without changing the other purchase's rate.
+- Reduce or delete a monthly MVR savings entry used to buy USD. The app
+  must block an overdraft and explain which saver needs more savings.
+- Remove a saver with USD purchases. The editor must block this until
+  their conversion transactions are removed or reassigned.
+- Check the trip list, trip overview, Savings tab, JSON trip report and
+  printable report all distinguish MVR available, USD held and total
+  recorded savings. USD conversion must not count as trip spending.
+- Export and preview a Version 2 full backup. Verify every purchase's
+  amount, date, saver, rate and MVR cost are preserved and tampered rates
+  or unsupported duplicate IDs are rejected.
+- Repeat on PC and iPhone, including a stale cross-device purchase edit;
+  the trip revision guard must prevent replacing a newer cloud copy.
+
+Implementation: USD purchases are in each trip's `trip_data.usdPurchases`
+JSON array. This uses the existing trip-level server revision and does not
+require a new Supabase table or schema migration. Rates are entered manually
+for each conversion and never retroactively updated. No new money is created
+or spent: saved value at historical cost is simply divided between MVR cash
+and purchased USD.
+
+### Stage E — Full backups, recovery and security
+
+- Download a **private v2 JSON full backup** and confirm it has \`trips\`,
+  \`expenses\`, and \`plan_items\` arrays.
+- Preview a v1 backup (legacy) and a v2 backup. Existing records must always
+  be skipped, never overwritten. Prefer a disposable missing trip for a real
+  restore test. Confirm all restored child records are visible after reload.
+- Make an offline or interrupted new expense edit. Check the on-device draft
+  warning; logout and update prompts must not silently lose the draft.
+- Compare the local draft with the cloud, explicitly choose the desired
+  version, and verify that stale revisions cannot overwrite another device.
+- Use another account on the same browser (if available): it must not see
+  the first account's records. RLS was independently tested with a rolled-back
+  authenticated SQL transaction; rerun after future schema changes.
+- Close modals during a save: actions must remain blocked until completion.
+- Check backup import invalid IDs, corrupted JSON, oversized files,
+  cross-account files, and duplicate records are rejected.
+
+### Stage F — Desktop/iPhone release audit
+
+- Test narrow iPhone screens, device light/dark modes, Home Screen PWA resume,
+  navigation and safe-area alignment.
+- Check responsive forms, date calendars, native time inputs, large tables,
+  tab keyboard navigation, screen-reader labels, disabled/loading states,
+  and budget/savings currency formatting.
+- Test reloading when the PWA update banner appears; an in-flight or
+  unconfirmed save must prevent an unsafe reload.
+- Run GitHub Actions Node regression suite with zero failures.
+- Run Supabase security and performance advisors; review known Auth leaked-
+  password-protection warning if supported by the project plan.
+- Verify the live beta commit/alias and audit the PR diff for unintentional
+  changes. Merge to \`main\` only after the above manual gates pass.
+
+## Rollback and limitations
+
+- \`main\` remains unchanged until release approval and all checks pass.
+- Reverting the frontend should not automatically drop the additive new
+  tables; doing so would destroy data entered after release.
+- Backups are account-specific, locally downloaded and not encrypted. V2
+  restore is create-only and is **not a transaction across all rows**:
+  if a connection fails, a partial restore is reported; retrying inserts
+  only records that remain missing.
+- Browser recovery drafts can be lost if local storage is cleared. They are
+  not a remote offline-first synchronization service.
+- Live exchange rates, uploads, push reminders, automatic field-level merges
+  and multi-account trip collaboration remain out of scope for this release.
+````````
+
+### SOURCE: `experience.css`
+
+Source Git blob: `0e3dc747d36d4c727caf0aca2ee9d8cda6b44925` · 9562 original UTF-8 bytes.
+
+````````css
+/* Penvoria-inspired usability enhancements.
+   Deliberately reuse Voyafundra's existing colors and theme variables. */
+.cloud-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: -7px 0 20px;
+  padding: 11px 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.cloud-status { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
+.cloud-status-indicator { width: 9px; height: 9px; border-radius: 50%; background: var(--text-muted); flex-shrink: 0; }
+.cloud-status[data-state="saved"] .cloud-status-indicator { background: var(--positive); }
+.cloud-status[data-state="saving"] .cloud-status-indicator,
+.cloud-status[data-state="loading"] .cloud-status-indicator { background: var(--primary); }
+.cloud-status[data-state="error"] .cloud-status-indicator,
+.cloud-status[data-state="offline"] .cloud-status-indicator { background: var(--negative); }
+.cloud-toolbar-actions { display: flex; align-items: center; gap: 8px; }
+.cloud-toolbar .cloud-refresh { min-height: 39px; display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; }
+.cloud-toolbar .cloud-refresh:disabled { opacity: .6; }
+.connection-banner {
+  margin: -8px 0 18px;
+  padding: 11px 14px;
+  background: var(--surface);
+  border: 1px solid var(--negative);
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.mobile-nav-item svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (max-width: 700px) {
+  .cloud-toolbar { margin: 0 0 16px; padding: 10px 12px; gap: 8px; }
+  .cloud-toolbar-actions { margin-left: auto; }
+  .cloud-toolbar .cloud-refresh { min-height: 44px; }
+  .mobile-nav-item { transition: color .15s ease, background-color .15s ease; }
+  .mobile-nav-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .mobile-nav-item:active { background: var(--surface-hover); }
+  .modal-layer:not(.hidden) { overscroll-behavior: contain; }
+  .modal-layer:not(.hidden) .modal { overscroll-behavior-y: contain; }
+  body:has(.modal-layer:not(.hidden)) { overflow: hidden; }
+  .auth-card input, .modal input, .modal textarea, .modal select { font-size: 16px; }
+  .modal-header { background: var(--surface); }
+}
+@media (max-width: 700px) and (display-mode: standalone) {
+  /* iPhone Home Screen mode: keep scrolling inside app content, not under the tab bar. */
+  html, body { height: 100%; }
+  body.authenticated:not(:has(.modal-layer:not(.hidden))) .app-shell { height: 100dvh; min-height: 0; overflow: hidden; }
+  body.authenticated:not(:has(.modal-layer:not(.hidden))) .main {
+    height: calc(100dvh - 60px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    padding-bottom: calc(94px + env(safe-area-inset-bottom, 0px));
+  }
+  body:has(.modal-layer:not(.hidden)) .main { overflow: hidden; }
+}
+
+/* Penvoria-style safe update prompt. Uses existing Voyafundra palette. */
+.version-update-notice {
+  position: fixed;
+  z-index: 110;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  right: 16px;
+  width: min(440px, calc(100vw - 32px));
+  padding: 17px 18px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: 0 16px 50px rgba(0, 0, 0, .18);
+}
+.version-update-notice[hidden] { display: none !important; }
+.version-update-notice strong { display: block; font-size: 15px; }
+.version-update-notice p { font-size: 13px; margin: 8px 0; }
+.version-update-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
+.version-update-actions .btn { min-height: 42px; flex: 1; }
+.version-update-message { overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .version-update-notice { left: 12px; right: 12px; width: auto; }
+}
+
+
+/* Recoverable cloud sync errors: never auto-discard local changes. */
+#reviewCloudIssueBtn[hidden], #cloudRecoveryPanel[hidden] { display: none !important; }
+#reviewCloudIssueBtn { min-height: 39px; font-size: 12px; font-weight: 700; }
+.cloud-recovery-panel {
+  margin: -4px 0 16px;
+  padding: 17px 18px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--negative);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.cloud-recovery-panel h2 { font-size: 17px; margin: 0 0 8px; }
+.cloud-recovery-panel p { overflow-wrap: anywhere; font-size: 13px; }
+.cloud-recovery-actions { display: flex; flex-wrap: wrap; gap: 9px; margin: 12px 0; }
+.cloud-recovery-actions .btn, #discardRecoveryBtn { min-height: 42px; }
+.cloud-recovery-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 15px 0 12px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.cloud-recovery-confirm input { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; }
+#discardRecoveryBtn { border-color: var(--negative); color: var(--text); }
+#cloudRecoveryMessage { font-weight: 650; }
+@media (max-width: 700px) {
+  .cloud-recovery-panel { padding: 15px 13px; }
+  .cloud-recovery-actions { flex-direction: column; }
+  .cloud-recovery-actions .btn, #discardRecoveryBtn { width: 100%; min-height: 44px; }
+  #reviewCloudIssueBtn { min-height: 44px; }
+}
+
+/* Beta: manual per-trip cloud conflict comparison. */
+.cloud-conflict-review {
+  margin: 18px 0;
+  padding: 15px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+.cloud-conflict-review h3 { margin: 0 0 6px; font-size: 15px; }
+.cloud-conflict-review p { font-size: 12px; line-height: 1.5; }
+.cloud-conflict-select-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 8px;
+  margin: 12px 0;
+}
+.cloud-conflict-select-row label {
+  grid-column: 1 / -1;
+  font-weight: 700;
+  font-size: 12px;
+}
+.cloud-conflict-select-row select {
+  min-height: 43px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--input-bg);
+  color: var(--text);
+  padding: 9px 11px;
+  font-size: 13px;
+}
+.cloud-conflict-select-row .btn { min-height: 43px; }
+#cloudConflictComparison[hidden] { display: none !important; }
+.cloud-conflict-notice { font-weight: 700; }
+.cloud-conflict-table {
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-top: 12px;
+}
+.cloud-conflict-row {
+  display: grid;
+  grid-template-columns: minmax(90px, .9fr) minmax(0, 1fr) minmax(0, 1fr);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.cloud-conflict-row:last-child { border-bottom: 0; }
+.cloud-conflict-row > * {
+  min-width: 0;
+  padding: 9px 8px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cloud-conflict-row > :first-child { font-weight: 750; }
+.cloud-conflict-row > :not(:last-child) { border-right: 1px solid var(--border); }
+.cloud-conflict-heading { background: var(--surface-alt); }
+.cloud-conflict-row.is-changed { box-shadow: inset 3px 0 var(--primary); }
+.cloud-conflict-details { padding: 8px 11px; border-bottom: 1px solid var(--border); }
+.cloud-conflict-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--primary);
+}
+.cloud-conflict-raw {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 9px 0 0;
+}
+.cloud-conflict-raw pre {
+  min-width: 0;
+  max-height: 260px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cloud-conflict-disclaimer {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+}
+.cloud-conflict-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cloud-conflict-actions .btn { flex: 1 1 180px; min-height: 44px; }
+@media (max-width: 700px) {
+  .cloud-conflict-review { padding: 12px; }
+  .cloud-conflict-select-row { grid-template-columns: 1fr; }
+  .cloud-conflict-select-row label { grid-column: auto; }
+  .cloud-conflict-row { grid-template-columns: minmax(75px, .8fr) repeat(2, minmax(0, 1fr)); }
+  .cloud-conflict-row > * { font-size: 11px; padding: 9px 6px; }
+  .cloud-conflict-raw { grid-template-columns: 1fr; }
+  .cloud-conflict-actions { flex-direction: column; }
+}
+
+
+/* On-device recovery drafts: explicit review and privacy notice. */
+.saved-drafts-banner {
+  margin: -4px 0 16px;
+  padding: 17px 18px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--primary);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.saved-drafts-banner[hidden] { display: none !important; }
+.saved-drafts-banner h2 { margin: 0 0 10px; font-size: 17px; }
+.saved-drafts-banner p { font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.saved-drafts-actions { display: flex; gap: 9px; flex-wrap: wrap; margin: 13px 0; }
+.saved-drafts-actions .btn, #discardSavedDraftsBtn { min-height: 44px; }
+#discardSavedDraftsBtn { border-color: var(--negative); color: var(--text); }
+#savedDraftsMessage { font-weight: 700; }
+@media (max-width: 700px) {
+  .saved-drafts-banner { padding: 15px 13px; }
+  .saved-drafts-actions { flex-direction: column; }
+  .saved-drafts-actions .btn, #discardSavedDraftsBtn { width: 100%; }
+}
+````````
+
+### SOURCE: `experience.js`
+
+Source Git blob: `baa2bf0705cf0f6f5b69cc8cc39ecd8f027b6feb` · 22372 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+/* Cloud status, explicit refresh, and reviewable recovery of failed saves.
+   This module never silently discards local edits. */
+(() => {
+  const status = document.querySelector(".cloud-status");
+  const statusText = document.getElementById("cloudStatusText");
+  const refreshButton = document.getElementById("refreshTripsBtn");
+  const offlineBanner = document.getElementById("connectionBanner");
+  const reviewButton = document.getElementById("reviewCloudIssueBtn");
+  const recoveryPanel = document.getElementById("cloudRecoveryPanel");
+  const recoveryDetails = document.getElementById("cloudRecoveryDetails");
+  const recoveryMessage = document.getElementById("cloudRecoveryMessage");
+  const downloadBackupButton = document.getElementById("downloadRecoveryBackupBtn");
+  const closeRecoveryButton = document.getElementById("closeCloudRecoveryBtn");
+  const discardButton = document.getElementById("discardRecoveryBtn");
+  const acknowledgeDiscard = document.getElementById("acknowledgeRecoveryDiscard");
+  const compareTripSelect = document.getElementById("cloudConflictTripSelect");
+  const compareButton = document.getElementById("compareCloudTripBtn");
+  const compareSection = document.getElementById("cloudConflictComparison");
+  const compareTable = document.getElementById("cloudConflictTable");
+  const compareNotice = document.getElementById("cloudConflictChangeNotice");
+  const acceptCloudButton = document.getElementById("acceptCloudTripBtn");
+  const acceptLocalButton = document.getElementById("acceptLocalTripBtn");
+  const acknowledgeConflict = document.getElementById("acknowledgeConflictChoice");
+  const savedDraftsBanner = document.getElementById("savedDraftsBanner");
+  const savedDraftsDetails = document.getElementById("savedDraftsDetails");
+  const savedDraftsMessage = document.getElementById("savedDraftsMessage");
+  const restoreSavedDraftsButton = document.getElementById("restoreSavedDraftsBtn");
+  const downloadSavedDraftsButton = document.getElementById("downloadSavedDraftsBtn");
+  const discardSavedDraftsButton = document.getElementById("discardSavedDraftsBtn");
+  const acknowledgeSavedDiscard = document.getElementById("acknowledgeSavedDraftDiscard");
+
+  if (!status || !statusText || !refreshButton || !offlineBanner ||
+      !reviewButton || !recoveryPanel || !recoveryDetails ||
+      !recoveryMessage || !downloadBackupButton || !closeRecoveryButton ||
+      !discardButton || !acknowledgeDiscard || !compareTripSelect ||
+      !compareButton || !compareSection || !compareTable || !compareNotice ||
+      !acceptCloudButton || !acceptLocalButton || !acknowledgeConflict ||
+      !savedDraftsBanner || !savedDraftsDetails || !savedDraftsMessage ||
+      !restoreSavedDraftsButton || !downloadSavedDraftsButton ||
+      !discardSavedDraftsButton || !acknowledgeSavedDiscard) return;
+
+  let state = "loading";
+  let lastMessage = "Checking cloud connection...";
+  let refreshing = false;
+  let recovering = false;
+  let comparing = false;
+  let currentComparison = null;
+
+  const view = {
+    setStatus(nextState, message) {
+      state = nextState;
+      lastMessage = message;
+      redraw();
+    },
+    showRecovery: () => showRecovery(),
+    showDrafts: () => showDrafts(),
+  };
+  window.voyafundraUX = view;
+
+  function hasUnconfirmedChanges() {
+    return !!cloudSaveError || cloudUnsavedTripIds.size > 0;
+  }
+
+  function updateRecoveryDetails() {
+    const names = Array.from(cloudUnsavedTripIds).map((id) => {
+      const trip = trips.find((item) => item.id === id);
+      return trip ? trip.name || "Unnamed trip" : "Trip pending deletion";
+    });
+    const message = cloudSaveError?.message || "A trip edit has not been confirmed.";
+    recoveryDetails.textContent =
+      "Last save issue: " + message +
+      ". Unconfirmed trip(s): " + (names.join(", ") || "none identified") + ".";
+  }
+
+  function redraw() {
+    const offline = !navigator.onLine;
+    const loggedIn = document.body.classList.contains("authenticated");
+    const unsaved = loggedIn && hasUnconfirmedChanges();
+    const pendingDrafts = loggedIn && (cloudRecoveryPendingDrafts.length > 0 ||
+      !!cloudRecoveryReadError);
+    savedDraftsBanner.hidden = !pendingDrafts;
+    if (pendingDrafts) {
+      savedDraftsDetails.textContent = cloudRecoveryReadError
+        ? "Recovery storage could not be read: " + cloudRecoveryReadError.message +
+          ". Do not clear site data."
+        : cloudRecoveryPendingDrafts.length + " saved draft(s) require review.";
+    }
+    restoreSavedDraftsButton.disabled = !!cloudRecoveryReadError || !navigator.onLine;
+    discardSavedDraftsButton.disabled = !!cloudRecoveryReadError;
+    downloadSavedDraftsButton.disabled = !!cloudRecoveryReadError;
+    offlineBanner.hidden = !offline || !loggedIn;
+    status.dataset.state = offline ? "offline" : state;
+    statusText.textContent = offline
+      ? "Offline — cloud access unavailable"
+      : pendingDrafts
+        ? "Recovery drafts found — review before editing"
+        : unsaved && !cloudWritesPending
+          ? "Unsaved changes — review before refreshing"
+          : lastMessage;
+    refreshButton.disabled = offline || refreshing || recovering ||
+      !loggedIn || !cloudReady || cloudWritesPending > 0;
+    reviewButton.hidden = !unsaved || cloudWritesPending > 0;
+    reviewButton.disabled = offline || refreshing || recovering;
+    if (!recoveryPanel.hidden) {
+      compareButton.disabled = offline || refreshing || recovering ||
+        comparing || cloudWritesPending > 0 || !compareTripSelect.value;
+    }
+    if (!loggedIn || !unsaved) {
+      recoveryPanel.hidden = true;
+      acknowledgeDiscard.checked = false;
+    } else if (!recoveryPanel.hidden) {
+      updateRecoveryDetails();
+    }
+  }
+
+  function updateConflictChoices() {
+    const previousId = compareTripSelect.value;
+    compareTripSelect.replaceChildren();
+    for (const id of cloudUnsavedTripIds) {
+      const trip = trips.find((item) => item.id === id);
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = trip?.name || "Trip pending deletion";
+      compareTripSelect.appendChild(option);
+    }
+    if (cloudUnsavedTripIds.has(previousId)) compareTripSelect.value = previousId;
+    compareButton.disabled = !compareTripSelect.value || comparing || recovering ||
+      cloudWritesPending > 0 || !navigator.onLine;
+  }
+
+  function clearComparison() {
+    currentComparison = null;
+    compareSection.hidden = true;
+    acknowledgeConflict.checked = false;
+    compareTable.replaceChildren();
+  }
+
+  function showDrafts() {
+    redraw();
+    if (cloudRecoveryPendingDrafts.length || cloudRecoveryReadError) {
+      savedDraftsBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else if (hasUnconfirmedChanges()) {
+      showRecovery();
+    }
+  }
+
+  function showRecovery() {
+    if (!hasUnconfirmedChanges() || !cloudReady) return;
+    updateRecoveryDetails();
+    updateConflictChoices();
+    clearComparison();
+    recoveryMessage.textContent = "";
+    recoveryPanel.hidden = false;
+    recoveryPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function displayValue(trip, key) {
+    if (!trip) return "Trip not available";
+    const value = trip[key];
+    if (Array.isArray(value)) return value.length + " entries";
+    if (value === null || value === undefined || value === "") return "Not set";
+    return String(value);
+  }
+
+  function renderConflictComparison(review) {
+    compareTable.replaceChildren();
+    const fields = [
+      ["Trip name", "name"],
+      ["Destination", "destination"],
+      ["Departure date", "departure"],
+      ["Return date", "returnDate"],
+      ["Trip budget (MVR)", "budget"],
+      ["Status", "status"],
+      ["First savings month", "startMonth"],
+      ["Savings months", "monthCount"],
+      ["Notes", "notes"],
+      ["Savers", "people"],
+      ["Travel options", "options"],
+      ["Savings entries", "savings"],
+    ];
+    const heading = document.createElement("div");
+    heading.className = "cloud-conflict-row cloud-conflict-heading";
+    for (const label of ["Field", "This device", "Saved cloud"]) {
+      const cell = document.createElement("strong");
+      cell.textContent = label;
+      heading.appendChild(cell);
+    }
+    compareTable.appendChild(heading);
+    let differences = 0;
+    for (const [label, key] of fields) {
+      const row = document.createElement("div");
+      row.className = "cloud-conflict-row";
+      const changed = JSON.stringify(review.local?.[key] ?? null) !==
+        JSON.stringify(review.remote?.[key] ?? null);
+      if (changed) {
+        differences++;
+        row.classList.add("is-changed");
+      }
+      const field = document.createElement("strong");
+      field.textContent = label + (changed ? " · different" : "");
+      const local = document.createElement("span");
+      local.textContent = displayValue(review.local, key);
+      const remote = document.createElement("span");
+      remote.textContent = displayValue(review.remote, key);
+      row.append(field, local, remote);
+      compareTable.appendChild(row);
+
+      // Detailed comparisons for embedded lists are opt-in, so the main
+      // panel stays compact even with long savings histories.
+      if (["people", "options", "savings"].includes(key) && changed) {
+        const detail = document.createElement("details");
+        detail.className = "cloud-conflict-details";
+        const summary = document.createElement("summary");
+        summary.textContent = "View " + label.toLowerCase() + " details";
+        const columns = document.createElement("div");
+        columns.className = "cloud-conflict-raw";
+        for (const [side, trip] of [
+          ["This device", review.local], ["Cloud", review.remote],
+        ]) {
+          const pre = document.createElement("pre");
+          pre.textContent = side + "\n" + JSON.stringify(trip?.[key] ?? null, null, 2);
+          columns.appendChild(pre);
+        }
+        detail.append(summary, columns);
+        compareTable.appendChild(detail);
+      }
+    }
+    const isRecoverableNewTrip = !!review.local && !review.remote &&
+      cloudRestoredDrafts.has(review.id) &&
+      cloudRestoredDrafts.get(review.id).baseVersion == null;
+    compareNotice.textContent = review.remote
+      ? differences + " field(s) differ. Cloud last updated: " +
+        new Date(review.updatedAt).toLocaleString() + "."
+      : isRecoverableNewTrip
+        ? "This new trip was interrupted before reaching the cloud. " +
+          "You can insert it only after explicitly reviewing and confirming."
+        : "This trip no longer exists in the cloud. You can accept its removal " +
+          "or export the local draft. Existing deleted trips are not recreated automatically.";
+    acceptLocalButton.disabled = !(review.local && (review.remote || isRecoverableNewTrip));
+    compareSection.hidden = false;
+  }
+
+  async function compareUnsavedTrip() {
+    if (comparing || recovering || !compareTripSelect.value ||
+        cloudWritesPending > 0 || !navigator.onLine) return;
+    comparing = true;
+    compareButton.disabled = true;
+    clearComparison();
+    const id = compareTripSelect.value;
+    recoveryMessage.textContent = "Reading the latest cloud copy...";
+    try {
+      await verifyAccount();
+      const review = await window.voyafundraConflicts.review(id);
+      if (compareTripSelect.value !== id) {
+        throw new Error("Selected trip changed. Compare again.");
+      }
+      currentComparison = review;
+      renderConflictComparison(review);
+      recoveryMessage.textContent = "Comparison ready. No changes have been saved or discarded.";
+    } catch (error) {
+      recoveryMessage.textContent = error.message || "Could not compare trip versions.";
+    } finally {
+      comparing = false;
+      updateConflictChoices();
+    }
+  }
+
+  async function chooseConflictVersion(choice) {
+    if (recovering || comparing || !currentComparison) return;
+    if (!acknowledgeConflict.checked) {
+      recoveryMessage.textContent = "Please acknowledge the replacement warning first.";
+      return;
+    }
+    const reviewed = currentComparison;
+    const local = choice === "local";
+    const warning = local
+      ? "Replace the saved CLOUD trip with this device's entire trip, " +
+        "including its savings and travel options? This will not merge changes."
+      : "Replace this device's unsaved trip with the latest CLOUD version? " +
+        "Download your backup first if you may need your local changes.";
+    if (!window.confirm(warning)) return;
+    recovering = true;
+    acceptCloudButton.disabled = true;
+    acceptLocalButton.disabled = true;
+    recoveryMessage.textContent = "Verifying and applying your choice...";
+    try {
+      await verifyAccount();
+      if (local) await window.voyafundraConflicts.useLocal(reviewed);
+      else await window.voyafundraConflicts.useCloud(reviewed);
+      clearComparison();
+      updateConflictChoices();
+      if (hasUnconfirmedChanges()) {
+        recoveryMessage.textContent =
+          "Trip resolved. Other unsaved trips still need review.";
+        updateRecoveryDetails();
+      } else {
+        recoveryPanel.hidden = true;
+        recoveryMessage.textContent = "";
+      }
+    } catch (error) {
+      clearComparison();
+      recoveryMessage.textContent =
+        (error.message || "Resolution failed.") + " No local edits were discarded.";
+    } finally {
+      recovering = false;
+      updateConflictChoices();
+      redraw();
+    }
+  }
+
+  async function verifyAccount() {
+    const currentId = cloudUserId;
+    const { data, error } = await supabaseClient.auth.getUser();
+    if (error || !data?.user || !currentId || data.user.id !== currentId) {
+      throw new Error("Your account changed. Please sign in again.");
+    }
+    return currentId;
+  }
+
+  async function refreshTrips() {
+    if (refreshing || recovering || !navigator.onLine || !cloudReady || !cloudUserId) return;
+    if (cloudWritesPending > 0) {
+      view.setStatus("saving", "Wait for current saves before refreshing");
+      return;
+    }
+    if (cloudRecoveryPendingDrafts.length || cloudRecoveryReadError) {
+      view.setStatus("error", "Review local recovery drafts before refreshing");
+      showDrafts();
+      return;
+    }
+    if (cloudSaveError || cloudUnsavedTripIds.size) {
+      view.setStatus("error", "Unsaved changes detected — refresh blocked");
+      showRecovery();
+      return;
+    }
+    if (!document.getElementById("modalLayer")?.classList.contains("hidden")) {
+      alert("Close the trip editor before refreshing.");
+      return;
+    }
+    if (!window.confirm("Reload trips from the cloud? This returns you to My Trips.")) return;
+    refreshing = true;
+    refreshButton.disabled = true;
+    view.setStatus("loading", "Refreshing trips...");
+    try {
+      await waitForCloudSaves();
+      if (cloudSaveError || cloudWritesPending > 0 || cloudUnsavedTripIds.size) {
+        throw new Error("An unsaved trip change is still pending.");
+      }
+      const currentId = await verifyAccount();
+      await refreshCloudTripsSafely(currentId);
+      view.setStatus("saved", "Trips refreshed from the cloud");
+    } catch (error) {
+      view.setStatus("error", error.message || "Unable to refresh trips");
+      recoveryMessage.textContent = error.message || "Unable to refresh trips";
+    } finally {
+      refreshing = false;
+      redraw();
+    }
+  }
+
+  function downloadUnsavedBackup() {
+    if (!hasUnconfirmedChanges()) {
+      recoveryMessage.textContent = "There are no unconfirmed trip edits to export.";
+      return;
+    }
+    const snapshot = getCloudRecoverySnapshot();
+    if (!snapshot.unsaved.length) {
+      recoveryMessage.textContent = "No unsaved trip snapshots are available.";
+      return;
+    }
+    // Download is user-initiated. We cannot verify that the file was saved,
+    // so the discard acknowledgement must still be checked by the user.
+    const contents = JSON.stringify(snapshot, null, 2);
+    const blob = new Blob([contents], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "voyafundra-unsaved-" +
+      new Date().toISOString().slice(0, 10) + ".json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
+    recoveryMessage.textContent =
+      "Backup download requested. Confirm it was saved before discarding edits.";
+  }
+
+  async function discardAndRefresh() {
+    if (recovering || !hasUnconfirmedChanges()) return;
+    if (!acknowledgeDiscard.checked) {
+      recoveryMessage.textContent =
+        "First save a backup or confirm these are disposable test changes.";
+      return;
+    }
+    if (!navigator.onLine || cloudWritesPending > 0) {
+      recoveryMessage.textContent = "Reconnect and finish pending writes first.";
+      return;
+    }
+    if (!document.getElementById("modalLayer")?.classList.contains("hidden")) {
+      recoveryMessage.textContent = "Close the trip editor before continuing.";
+      return;
+    }
+    if (!window.confirm(
+      "Discard this device's unconfirmed trip changes and reload the saved " +
+      "version from Supabase? Changes in the downloaded backup will NOT " +
+      "automatically be restored."
+    )) return;
+
+    recovering = true;
+    discardButton.disabled = true;
+    recoveryMessage.textContent = "Checking the account and reloading cloud trips...";
+    try {
+      const currentId = await verifyAccount();
+      // This operation replaces local trips ONLY after a successful cloud
+      // read with the same account and no intervening local writes.
+      await refreshCloudTripsSafely(currentId, { discardUnsaved: true });
+      recoveryPanel.hidden = true;
+      acknowledgeDiscard.checked = false;
+      view.setStatus("saved", "Trips refreshed — local test edits discarded");
+    } catch (error) {
+      recoveryMessage.textContent =
+        "Recovery was not completed: " + (error.message || String(error));
+      view.setStatus("error", "Unsaved changes — recovery not completed");
+    } finally {
+      recovering = false;
+      discardButton.disabled = false;
+      redraw();
+    }
+  }
+
+
+  function downloadStoredDrafts() {
+    if (!cloudUserId || !window.voyafundraDrafts) return;
+    const entries = window.voyafundraDrafts.list(cloudUserId);
+    if (!entries.length) {
+      savedDraftsMessage.textContent = "No recovery drafts remain.";
+      return;
+    }
+    const payload = JSON.stringify({
+      format: "voyafundra-recovery-export-v1",
+      created_at: new Date().toISOString(),
+      drafts: entries,
+    }, null, 2);
+    const url = URL.createObjectURL(new Blob([payload], {
+      type: "application/json",
+    }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "voyafundra-recovered-" +
+      new Date().toISOString().slice(0, 10) + ".json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
+    savedDraftsMessage.textContent =
+      "Backup download requested. Check that the file was saved.";
+  }
+
+  function stageStoredDrafts() {
+    if (!navigator.onLine) {
+      savedDraftsMessage.textContent = "Reconnect to compare drafts with the cloud.";
+      return;
+    }
+    if (!window.confirm(
+      "Restore local drafts for comparison? They will replace the local " +
+      "displayed copy of affected trips, but NO data will be sent to the cloud."
+    )) return;
+    try {
+      const count = restoreSavedDraftsForReview();
+      redraw();
+      if (count > 0) showRecovery();
+      else savedDraftsMessage.textContent =
+        "No save drafts were available to restore.";
+    } catch (error) {
+      savedDraftsMessage.textContent =
+        "Draft restoration failed: " + (error.message || String(error));
+    }
+  }
+
+  function discardStoredDrafts() {
+    if (!acknowledgeSavedDiscard.checked) {
+      savedDraftsMessage.textContent =
+        "Confirm the drafts are disposable or saved in a backup first.";
+      return;
+    }
+    if (!window.confirm(
+      "Permanently discard the stored recovery drafts from THIS browser? " +
+      "Cloud trips will not be changed."
+    )) return;
+    try {
+      discardSavedDrafts();
+      acknowledgeSavedDiscard.checked = false;
+      savedDraftsMessage.textContent = "";
+      redraw();
+    } catch (error) {
+      savedDraftsMessage.textContent =
+        "Could not discard stored drafts: " + (error.message || String(error));
+    }
+  }
+
+  restoreSavedDraftsButton.addEventListener("click", stageStoredDrafts);
+  downloadSavedDraftsButton.addEventListener("click", () => {
+    try {
+      downloadStoredDrafts();
+    } catch (error) {
+      savedDraftsMessage.textContent =
+        "Backup failed: " + (error.message || String(error));
+    }
+  });
+  discardSavedDraftsButton.addEventListener("click", discardStoredDrafts);
+
+  compareButton.addEventListener("click", () => void compareUnsavedTrip());
+  compareTripSelect.addEventListener("change", () => {
+    clearComparison();
+    recoveryMessage.textContent = "";
+  });
+  acceptCloudButton.addEventListener("click",
+    () => void chooseConflictVersion("cloud"));
+  acceptLocalButton.addEventListener("click",
+    () => void chooseConflictVersion("local"));
+  refreshButton.addEventListener("click", () => void refreshTrips());
+  reviewButton.addEventListener("click", showRecovery);
+  closeRecoveryButton.addEventListener("click", () => {
+    recoveryPanel.hidden = true;
+  });
+  downloadBackupButton.addEventListener("click", () => {
+    try {
+      downloadUnsavedBackup();
+    } catch (error) {
+      recoveryMessage.textContent = "Backup failed: " + (error.message || String(error));
+    }
+  });
+  discardButton.addEventListener("click", () => void discardAndRefresh());
+
+  window.addEventListener("online", redraw);
+  window.addEventListener("offline", redraw);
+  new MutationObserver(redraw).observe(document.body, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+
+  window.addEventListener("beforeunload", (event) => {
+    if (!cloudUserId ||
+        (cloudWritesPending === 0 && !cloudSaveError &&
+         cloudUnsavedTripIds.size === 0)) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+  redraw();
+})();
+````````
+
+### SOURCE: `favicon.svg`
+
+Source Git blob: `e15a0c7a5e73dc3872380c2a53d3f37711402e05` · 254 original UTF-8 bytes.
+
+````````xml
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+
+  <rect width="64" height="64" rx="14" fill="#1c8ca1"></rect>
+
+  <path d="M55 29H37L24 10h-8l8 19H12l-6-7H1l4 10-4 10h5l6-7h12l-8 19h8l13-19h18a3 3 0 0 0 0-6Z" fill="#ffffff"></path>
+
+</svg>
+````````
+
+### SOURCE: `index.html`
+
+Source Git blob: `97f1dcb2b11b57e20cf1f75ccf02603150239ade` · 17451 original UTF-8 bytes.
+
+````````html
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- Basic Page Settings -->
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#112c50" />
+
+    <!-- Website Title -->
+    <title>Voyafundra | Your travel budgets, organized</title>
+
+    <!-- Website Styles -->
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="mobile.css" />
+    <link rel="stylesheet" href="experience.css" />
+    <link rel="stylesheet" href="trip-calendar.css" />
+    <link rel="stylesheet" href="trip-features.css" />
+    <link rel="stylesheet" href="trip-v2.css" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Voyafundra" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+
+    <!-- iPhone Home Screen and installable PWA icons -->
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png" />
+
+    <!-- Browser Tab Icon -->
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+
+    <!-- Supabase JavaScript Library -->
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
+    ></script>
+
+    <!-- Supabase Configuration -->
+    <script defer src="supabase-conf.js"></script>
+
+    <!-- Voyafundra Application -->
+    <script defer src="trip-calendar.js"></script>
+    <script defer src="trip-insights.js"></script>
+    <script defer src="trip-features.js"></script>
+    <script defer src="trip-v2-core.js"></script>
+    <script defer src="app.js"></script>
+    <script defer src="trip-v2-drafts.js"></script>
+    <script defer src="trip-v2.js"></script>
+
+    <!-- User Authentication -->
+    <script defer src="recovery-drafts.js"></script>
+    <script defer src="auth.js"></script>
+    <script defer src="mobile.js"></script>
+    <script defer src="conflict-recovery.js"></script>
+    <script defer src="experience.js"></script>
+    <script defer src="trip-backup.js"></script>
+    <script defer src="pwa-updates.js"></script>
+  </head>
+
+  <body class="auth-pending">
+    <script>
+      // Set the theme before the loading screen paints.
+      // Old fixed-theme preferences do not override the new device default.
+      (() => {
+        let mode = "system";
+        try {
+          const saved = localStorage.getItem("travelvault-theme-mode-v2");
+          if (saved === "light" || saved === "dark") mode = saved;
+        } catch {}
+        const dark = mode === "dark" ||
+          (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.body.classList.toggle("dark-mode", dark);
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      })();
+    </script>
+    <div
+      id="appLoadingScreen"
+      class="app-loading-screen"
+      role="status"
+      aria-live="polite"
+    >
+      <div class="loading-content">
+        <div class="loading-logo">✈</div>
+
+        <h2>Voyafundra</h2>
+
+        <div class="loading-spinner"></div>
+
+        <p>Loading your travel workspace...</p>
+      </div>
+    </div>
+
+    <section id="authScreen" class="auth-screen">
+      <div class="auth-card">
+        <div class="auth-logo">✈</div>
+
+        <h1>Voyafundra</h1>
+
+        <p>Sign in to manage your trips and travel budgets.</p>
+
+        <form id="authForm">
+          <div class="field">
+            <label for="authEmail">Email address</label>
+
+            <input
+              id="authEmail"
+              type="email"
+              autocomplete="email"
+              placeholder="you@example.com"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="authPassword">Password</label>
+
+            <input
+              id="authPassword"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Enter your password"
+              minlength="6"
+              required
+            />
+          </div>
+
+          <button
+            id="signInBtn"
+            type="submit"
+            class="btn btn-primary auth-submit"
+          >
+            Sign In
+          </button>
+        </form>
+
+        <button id="signUpBtn" type="button" class="btn-link">
+          Don't have an account? Sign Up
+        </button>
+
+
+        <button id="forgotPasswordBtn" type="button" class="btn-link auth-recovery-link">
+          Forgot password?
+        </button>
+
+        <form id="forgotPasswordForm" class="auth-extra-form" hidden>
+          <h2>Reset your password</h2>
+          <p>Enter your account email and we'll send a reset link.</p>
+          <div class="field">
+            <label for="forgotEmail">Email address</label>
+            <input id="forgotEmail" type="email" autocomplete="email" required />
+          </div>
+          <button id="sendResetBtn" type="submit" class="btn btn-primary auth-submit">
+            Send reset link
+          </button>
+          <button id="forgotBackBtn" type="button" class="btn-link">Back to sign in</button>
+        </form>
+
+        <form id="resetPasswordForm" class="auth-extra-form" hidden>
+          <input type="email" name="username" autocomplete="username" aria-label="Account email" hidden />
+          <h2>Choose a new password</h2>
+          <p>Use at least 8 characters.</p>
+          <div class="field">
+            <label for="newPassword">New password</label>
+            <input id="newPassword" type="password" autocomplete="new-password" minlength="8" required />
+          </div>
+          <div class="field">
+            <label for="confirmNewPassword">Confirm new password</label>
+            <input id="confirmNewPassword" type="password" autocomplete="new-password" minlength="8" required />
+          </div>
+          <button id="saveNewPasswordBtn" type="submit" class="btn btn-primary auth-submit">
+            Update password
+          </button>
+          <button id="resetBackBtn" type="button" class="btn-link">Back to sign in</button>
+        </form>
+
+        <p id="authMessage" class="auth-message"></p>
+      </div>
+    </section>
+
+    <div class="app-shell">
+      <aside class="sidebar" id="appSidebar">
+        <a class="brand" href="#" aria-label="Voyafundra home"
+          ><span class="brand-icon">✈</span> Voya<span>fundra</span></a
+        >
+        <div class="side-label">WORKSPACE</div>
+        <button class="nav-link active" id="allTripsNav">
+          ▦ <span>My trips</span>
+        </button>
+        <button class="nav-link" id="historyNav">
+          ◷ <span>Completed trips</span>
+        </button>
+        <button class="nav-link" id="settingsNav" type="button">
+          ⚙ <span>Settings &amp; Data</span>
+        </button>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <div class="topbar-info">
+            <div class="eyebrow">YOUR TRAVEL WORKSPACE</div>
+
+            <h1 id="pageTitle">My trips</h1>
+
+            <p id="pageSubtitle">
+              Plan smarter. Save confidently. Remember every trip.
+            </p>
+          </div>
+
+          <div class="topbar-actions">
+            <div class="topbar-actions-row" id="accountActions">
+              <button id="mobileSettingsBtn" class="btn btn-outline mobile-settings-btn"
+                type="button" aria-label="Settings and data" title="Settings and data">⚙</button>
+              <!-- Theme toggle -->
+              <button id="themeToggle" type="button" class="theme-toggle">
+                <span id="themeIcon">🌙</span>
+                <span id="themeLabel">Dark Mode</span>
+              </button>
+
+              <!-- Logout -->
+              <button
+                id="logoutBtn"
+                aria-label="Log out"
+                type="button"
+                class="btn btn-outline"
+                hidden
+              >
+                Log Out
+              </button>
+            </div>
+
+            <button
+              id="newTripBtn"
+              type="button"
+              class="btn btn-primary new-trip-btn"
+            >
+              ＋ New Trip
+            </button>
+          </div>
+        </header>
+
+        <!-- Penvoria-inspired cloud status: read-only until a user explicitly refreshes. -->
+        <section class="cloud-toolbar" aria-label="Cloud synchronization">
+          <div class="cloud-status" role="status" aria-live="polite">
+            <span class="cloud-status-indicator" id="cloudStatusIndicator" aria-hidden="true"></span>
+            <span id="cloudStatusText">Checking cloud connection...</span>
+          </div>
+          <div class="cloud-toolbar-actions">
+            <button class="btn btn-outline" type="button" id="reviewCloudIssueBtn" hidden>Review unsaved</button>
+            <button class="btn btn-outline cloud-refresh" id="refreshTripsBtn" type="button">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 11a8 8 0 1 0-2.2 5.6"/><path d="M20 4v7h-7"/>
+              </svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+        </section>
+        <section class="saved-drafts-banner" id="savedDraftsBanner" aria-label="Saved trip recovery" hidden>
+          <h2>Unsaved trip drafts found on this device</h2>
+          <p id="savedDraftsDetails"></p>
+          <p>These are local copies from a previous interrupted session. They have NOT been sent back to the cloud. Restoring them only stages them for comparison; nothing is overwritten automatically.</p>
+          <p>Local recovery copies are stored in this browser and are not encrypted. Keep this device private and download a backup before discarding any data.</p>
+          <div class="saved-drafts-actions">
+            <button type="button" class="btn btn-primary" id="restoreSavedDraftsBtn">Restore for review</button>
+            <button type="button" class="btn btn-outline" id="downloadSavedDraftsBtn">Download backup</button>
+          </div>
+          <label class="cloud-recovery-confirm">
+            <input type="checkbox" id="acknowledgeSavedDraftDiscard">
+            I have downloaded a backup, or these are disposable test drafts.
+          </label>
+          <button type="button" class="btn btn-outline" id="discardSavedDraftsBtn">Discard stored drafts</button>
+          <p id="savedDraftsMessage" role="status" aria-live="polite"></p>
+        </section>
+        <section class="cloud-recovery-panel" id="cloudRecoveryPanel" aria-labelledby="cloudRecoveryTitle" hidden>
+          <h2 id="cloudRecoveryTitle">Review unsaved trip changes</h2>
+          <p id="cloudRecoveryDetails"></p>
+          <p>These unconfirmed edits are currently on this device, with recovery copies stored locally when the browser permits. Download a backup before discarding changes. Keep your backup private.</p>
+          <div class="cloud-recovery-actions">
+            <button class="btn btn-outline" type="button" id="downloadRecoveryBackupBtn">Download unsaved backup</button>
+            <button class="btn btn-outline" type="button" id="closeCloudRecoveryBtn">Keep my edits</button>
+          </div>
+          <div class="cloud-conflict-review" id="cloudConflictReview">
+            <h3>Compare this device with the cloud</h3>
+            <p>Review one unsaved trip at a time. Nothing is overwritten just by comparing.</p>
+            <div class="cloud-conflict-select-row">
+              <label for="cloudConflictTripSelect">Unsaved trip</label>
+              <select id="cloudConflictTripSelect" aria-label="Unsaved trip to compare"></select>
+              <button class="btn btn-outline" type="button" id="compareCloudTripBtn">Compare versions</button>
+            </div>
+            <div id="cloudConflictComparison" hidden>
+              <p id="cloudConflictChangeNotice" class="cloud-conflict-notice"></p>
+              <div class="cloud-conflict-table" id="cloudConflictTable" aria-label="Comparison of local and cloud trip versions"></div>
+              <p class="cloud-conflict-disclaimer">Choosing a version replaces the <strong>entire trip</strong>, including travel options and savings. No fields are merged automatically. Download an unsaved backup first if needed.</p>
+              <label class="cloud-recovery-confirm">
+                <input type="checkbox" id="acknowledgeConflictChoice" />
+                I reviewed both versions and understand that the other version may be lost for this trip.
+              </label>
+              <div class="cloud-conflict-actions">
+                <button class="btn btn-outline" type="button" id="acceptCloudTripBtn">Use cloud version</button>
+                <button class="btn btn-outline" type="button" id="acceptLocalTripBtn">Save my version to cloud</button>
+              </div>
+            </div>
+          </div>
+          <label class="cloud-recovery-confirm">
+            <input type="checkbox" id="acknowledgeRecoveryDiscard" />
+            I have saved a backup, or these edits are disposable test data.
+          </label>
+          <button class="btn btn-outline" type="button" id="discardRecoveryBtn">Discard local changes and reload cloud</button>
+          <p id="cloudRecoveryMessage" role="status" aria-live="polite"></p>
+        </section>
+        <details class="trip-backup-panel" id="tripBackupPanel">
+          <summary>Data backup &amp; restore</summary>
+          <div class="trip-backup-body">
+            <p>Download a private Version 2 JSON backup of trips, savings, expenses, itineraries, bookings and checklists. Version 1 files are still accepted for restoration. Keep this file secure.</p>
+            <button type="button" id="exportTripsBtn" class="btn btn-outline">Download complete backup</button>
+            <div class="field full">
+              <label for="importTripsFile">Restore a Voyafundra full backup</label>
+              <input id="importTripsFile" type="file" accept=".json,application/json" />
+              <span class="hint">Only missing trips can be restored. Existing trips will not be overwritten or deleted.</span>
+            </div>
+            <pre id="tripBackupPreview" class="trip-backup-preview" role="status">Choose a Voyafundra full backup to preview its contents.</pre>
+            <label class="cloud-recovery-confirm">
+              <input type="checkbox" id="approveTripRestore" />
+              I reviewed the preview and want to restore only the missing trips.
+            </label>
+            <button type="button" id="restoreTripsBtn" class="btn btn-outline" disabled>Restore missing trips</button>
+            <p id="tripBackupMessage" role="status" aria-live="polite"></p>
+          </div>
+        </details>
+        <div class="connection-banner" id="connectionBanner" role="status" hidden>
+          You're offline. Cloud changes can't be saved or refreshed until you reconnect.
+        </div>
+
+        <div id="appContent"></div>
+
+        <footer class="footer">
+          © <span id="currentYear"></span> Voyafundra. Plan your journey. Fund
+          your adventure.
+        </footer>
+      </main>
+    </div>
+    <div class="modal-layer hidden" id="modalLayer" role="presentation">
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modalHeading"
+      >
+        <div class="modal-header">
+          <h2 id="modalHeading"></h2>
+          <button type="button" class="close-btn" id="modalClose" aria-label="Close form">
+            ×
+          </button>
+        </div>
+        <div id="modalBody"></div>
+      </div>
+    </div>
+    <nav id="mobileNav" class="mobile-nav" aria-label="Mobile navigation" hidden>
+      <button type="button" class="mobile-nav-item active" data-mobile-action="trips" aria-label="My Trips" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>My Trips</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-mobile-action="history" aria-label="Completed Trips">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5"/><path d="M4 10a9 9 0 1 1 2 8"/><path d="M12 7v5l3 2"/></svg>
+        <span>Completed</span>
+      </button>
+    </nav>
+    <section id="versionUpdateNotice" class="version-update-notice" aria-label="Application update" aria-live="polite" hidden>
+      <strong>Voyafundra update available</strong>
+      <p>A newer version is ready. Save your work before updating.</p>
+      <div class="version-update-actions">
+        <button type="button" class="btn btn-primary" id="applyVersionUpdate">Update now</button>
+        <button type="button" class="btn btn-outline" id="deferVersionUpdate">Later</button>
+      </div>
+      <p id="versionUpdateMessage" class="version-update-message" role="status"></p>
+    </section>
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </body>
+</html>
+````````
