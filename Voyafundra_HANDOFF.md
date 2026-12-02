@@ -10435,3 +10435,1115 @@ Source Git blob: `f5a38d2657506f0edeac0fb129a7b0322dbfaa2c` · 11573 original UT
   };
 })();
 ````````
+
+### SOURCE: `trip-features.css`
+
+Source Git blob: `357b50b3a37d47576863ac4bdce6666ca4151f37` · 6088 original UTF-8 bytes.
+
+````````css
+/* Voyafundra additions: insights, checklist, and private trip backups.
+   Respect existing light/dark theme tokens and iPhone safe areas. */
+.trip-countdown {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--primary);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 750;
+  padding: 6px 10px;
+  margin-top: 10px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.trip-countdown.is-past { color: var(--text-secondary); }
+.insights-panel .panel-head { margin-bottom: 14px; }
+.insights-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.insight-metric {
+  padding: 14px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+}
+.insight-metric .insight-label { color: var(--text-secondary); font-size: 12px; font-weight: 700; }
+.insight-metric strong {
+  display: block;
+  margin: 8px 0 4px;
+  font-size: clamp(17px, 2vw, 24px);
+  overflow-wrap: anywhere;
+}
+.insight-metric small { color: var(--text-secondary); font-size: 11px; line-height: 1.4; }
+.insight-comment {
+  padding: 12px 14px;
+  background: var(--surface-alt);
+  border-left: 3px solid var(--primary);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 12px 0;
+}
+.insight-comment.overspent { border-left-color: var(--negative); }
+.insight-separator { border: 0; border-top: 1px solid var(--border); margin: 21px 0; }
+.insight-subheading { font-size: 14px; font-weight: 800; margin: 0 0 10px; }
+.savings-bars { display: grid; gap: 12px; margin: 10px 0; }
+.savings-bar-row { min-width: 0; display: grid; grid-template-columns: minmax(70px, .7fr) minmax(0,2fr) minmax(95px,1fr); gap: 10px; align-items: center; }
+.savings-bar-row strong { font-size: 12px; }
+.savings-bar-row small { font-size: 11px; color: var(--text-secondary); text-align: right; }
+.savings-track { background: var(--progress-bg); border-radius: 999px; min-height: 12px; overflow: hidden; }
+.savings-fill { height: 12px; border-radius: 999px; background: var(--primary); }
+.savings-fill.is-over { background: var(--positive); }
+.travel-breakdown { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
+.travel-breakdown > div {
+  padding: 11px; background: var(--surface-alt); border: 1px solid var(--border);
+  border-radius: 10px; min-width: 0;
+}
+.travel-breakdown strong { font-size: 13px; display: block; overflow-wrap: anywhere; }
+.travel-breakdown small { color: var(--text-secondary); font-size: 11px; display: block; margin-top: 5px; }
+.trip-checklist-panel .panel-head { gap: 12px; }
+.checklist-summary { font-size: 12px; color: var(--text-secondary); margin: 8px 0 14px; }
+.checklist-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.checklist-item { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.checklist-toggle {
+  min-width: 38px; min-height: 38px; width: 38px; height: 38px; border: 1px solid var(--border-strong);
+  border-radius: 11px; background: var(--input-bg); color: var(--text); font-size: 18px;
+  display: inline-flex; align-items: center; justify-content: center; flex: none; cursor: pointer;
+}
+.checklist-toggle[aria-pressed="true"] { background: var(--primary); color: #fff; border-color: var(--primary); }
+.checklist-task-copy { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.checklist-task-copy strong { font-size: 13px; display: block; }
+.checklist-task-copy small { font-size: 11px; color: var(--text-secondary); }
+.checklist-item.is-done .checklist-task-copy strong { text-decoration: line-through; opacity: .7; }
+.checklist-item .inline-actions { flex: none; gap: 5px; }
+.checklist-item .inline-actions .btn-link { min-height: 38px; padding: 6px; font-size: 12px; }
+.checklist-actions { display: flex; gap: 9px; flex-wrap: wrap; }
+.checklist-actions .btn { min-height: 42px; }
+.checklist-empty { padding: 13px; background: var(--surface-alt); border-radius: 11px; font-size: 13px; color: var(--text-secondary); margin: 0 0 14px; }
+.trip-backup-panel {
+  margin: 0 0 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.trip-backup-panel > summary {
+  padding: 12px 16px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+}
+.trip-backup-panel[open] > summary { background: var(--surface-alt); }
+.trip-backup-body { display: grid; gap: 13px; padding: 14px 16px 18px; font-size: 13px; }
+.trip-backup-body p { line-height: 1.5; margin: 0; }
+.trip-backup-body > .btn { justify-self: start; min-height: 43px; }
+.trip-backup-body .field input { color: var(--text); background: var(--input-bg); border: 1px solid var(--border-strong); border-radius: 9px; padding: 10px; }
+.trip-backup-preview { background: var(--surface-alt); border-radius: 10px; border: 1px solid var(--border); padding: 13px; font-family: inherit; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.trip-backup-body .cloud-recovery-confirm { font-size: 12px; }
+#tripBackupMessage { font-weight: 700; color: var(--text-secondary); }
+@media (max-width: 700px) {
+  .insights-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .travel-breakdown { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .savings-bar-row { grid-template-columns: minmax(65px, .7fr) minmax(0,2fr); }
+  .savings-bar-row small { grid-column: 2; text-align: left; }
+  .checklist-item { flex-wrap: wrap; }
+  .checklist-item .inline-actions { width: 100%; justify-content: flex-end; }
+  .checklist-task-copy { flex: 1 1 calc(100% - 54px); }
+  .trip-backup-body > .btn { justify-self: stretch; }
+}
+@media (max-width: 380px) {
+  .insights-grid { grid-template-columns: minmax(0,1fr); }
+  .checklist-actions { flex-direction: column; }
+  .checklist-actions .btn { width: 100%; }
+}
+````````
+
+### SOURCE: `trip-features.js`
+
+Source Git blob: `50eaf0d22942b186761fa2292c116706bb5f43cf` · 14631 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+/* Trip detail panels / checklist actions. Records live in the existing
+ * per-trip JSON column and go through the same revision-guarded cloud save. */
+(() => {
+  const insights = () => window.voyafundraInsights;
+  const CHECKLIST_TEMPLATES = Object.freeze({
+    "General preparation": [
+      "Check passport validity","Confirm accommodation",
+      "Review travel insurance","Plan airport transfers","Prepare packing list"
+    ],
+    "International travel": [
+      "Check passport validity","Review visa or entry requirements",
+      "Confirm flights","Confirm accommodation","Arrange travel insurance",
+      "Check destination health requirements","Prepare travel documents",
+      "Plan airport transfers","Arrange mobile roaming or eSIM"
+    ],
+    "Weekend getaway": [
+      "Confirm transport","Confirm accommodation","Check weather forecast",
+      "Pack essentials","Arrange local transport","Check booking confirmations"
+    ],
+  });
+  const h = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  const mvr = (value) => "MVR " + Number(value || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
+
+  function cardCountdown(trip) {
+    if (!trip?.departure || trip.status === "Completed") return "";
+    const result = insights().countdown(trip.departure);
+    if (result.phase === "unset") return "";
+    return '<div class="trip-countdown' +
+      (result.phase === "past" ? " is-past" : "") + '">' +
+      '◷ ' + h(result.label) + '</div>';
+  }
+
+  function renderInsights(trip) {
+    const math = insights();
+    const forecast = math.savingsForecast(trip);
+    const countdown = math.countdown(trip.departure);
+    const cheapest = math.cheapestTravelOption(trip);
+    const monthsLabel = forecast.remainingMonths === 1 ?
+      "1 calendar month remaining" :
+      forecast.remainingMonths + " calendar months remaining";
+    let suggestion;
+    if (forecast.remaining === 0) {
+      suggestion = "Your recorded savings have reached the target.";
+    } else if (forecast.monthlyNeeded === null) {
+      suggestion = "Set a future departure date to calculate your required monthly savings.";
+    } else if (forecast.onTrack) {
+      suggestion = "Your planned monthly target covers the required monthly amount. " +
+        "Actual contributions may still differ.";
+    } else {
+      suggestion = "Your planned monthly target is below the amount needed. " +
+        "Consider adjusting contributions or your budget.";
+    }
+
+    const history = forecast.history.slice(-8);
+    const historyHTML = history.length
+      ? '<div class="savings-bars" aria-label="Planned and saved by month">' +
+        history.map((row) => {
+          const width = row.planned > 0 ?
+            Math.min(100, row.saved / row.planned * 100) :
+            (row.saved > 0 ? 100 : 0);
+          const over = row.planned > 0 && row.saved >= row.planned;
+          return '<div class="savings-bar-row">' +
+            '<strong>' + h(row.month) + '</strong>' +
+            '<div class="savings-track" role="img" aria-label="' +
+            h(row.month + ": " + mvr(row.saved) + " saved against " +
+              mvr(row.planned) + " planned") + '">' +
+            '<div class="savings-fill' + (over ? ' is-over' : '') +
+            '" style="width:' + width.toFixed(2) + '%"></div></div>' +
+            '<small>' + h(mvr(row.saved)) + ' / ' + h(mvr(row.planned)) + '</small>' +
+            '</div>';
+        }).join("") + '</div>'
+      : '<p class="insight-comment">Add savings entries to see month-by-month progress.</p>';
+    const cheapestHTML = cheapest
+      ? '<hr class="insight-separator">' +
+        '<h3 class="insight-subheading">Lowest estimated travel option: ' +
+        h(cheapest.name) + '</h3>' +
+        '<div class="travel-breakdown">' +
+        [
+          ["Tickets", cheapest.ticket],
+          ["Bank USD × exchange rate", cheapest.exchange],
+          ["Accommodation", cheapest.stay],
+          ["Extras", cheapest.extras],
+        ].map(([name,value])=> '<div><strong>' + h(mvr(value)) +
+            '</strong><small>' + h(name) + '</small></div>').join("") + '</div>' +
+        '<p class="insight-comment' + (cheapest.overBudget ? ' overspent' : '') +
+        '">Estimated option total: <strong>' + h(mvr(cheapest.total)) +
+        '</strong> · ' + (cheapest.overBudget ? 'Over your trip budget by ' :
+          'Trip budget remaining after this option: ') +
+        '<strong>' + h(mvr(Math.abs(cheapest.budgetLeft))) +
+        '</strong>. These are alternative travel estimates, not recorded spending.</p>'
+      : '<p class="insight-comment">Add a flight/travel option to compare ' +
+        'ticket, exchange, accommodation, and other estimated costs.</p>';
+
+    return '<section class="panel insights-panel" aria-labelledby="tripInsightsHeading">' +
+      '<div class="panel-head"><div>' +
+      '<h2 id="tripInsightsHeading">Budget &amp; savings insights</h2>' +
+      '<p>Estimated savings needed before departure</p></div></div>' +
+      '<div class="trip-countdown' + (countdown.phase === "past" ? ' is-past' : '') +
+      '" role="status">' + h(countdown.label) + '</div>' +
+      '<div class="insights-grid">' +
+      '<div class="insight-metric"><div class="insight-label">Still to save</div>' +
+      '<strong>' + h(mvr(forecast.remaining)) + '</strong>' +
+      '<small>Target minus recorded savings</small></div>' +
+      '<div class="insight-metric"><div class="insight-label">Needed per month</div>' +
+      '<strong>' + (forecast.monthlyNeeded === null ? '—' :
+        h(mvr(forecast.monthlyNeeded))) + '</strong>' +
+      '<small>' + (forecast.monthlyNeeded === null ?
+        'Departure date required' : h(monthsLabel)) + '</small></div>' +
+      '<div class="insight-metric"><div class="insight-label">Your monthly target</div>' +
+      '<strong>' + h(mvr(forecast.monthlyTarget)) + '</strong>' +
+      '<small>Combined target across savers</small></div></div>' +
+      '<p class="insight-comment">' + h(suggestion) + '</p>' +
+      '<hr class="insight-separator">' +
+      '<h3 class="insight-subheading">Monthly planned vs. saved</h3>' +
+      historyHTML + cheapestHTML + '</section>';
+  }
+
+  function renderChecklist(trip) {
+    const list = Array.isArray(trip.checklist) ? trip.checklist : [];
+    const summary = insights().checklistSummary(trip);
+    const today = window.voyafundraV2Core?.localDate?.() || "";
+    const prioritized = list.slice().sort((a,b) =>
+      Number(!!a.done)-Number(!!b.done) ||
+      String(a.dueDate || "9999-12-31").localeCompare(String(b.dueDate || "9999-12-31")) ||
+      ({High:0,Normal:1,Low:2}[a.priority] ?? 1) -
+      ({High:0,Normal:1,Low:2}[b.priority] ?? 1));
+    const actions = '<div class="checklist-actions">' +
+      '<button type="button" class="btn btn-primary btn-small" data-action="checklist-add">' +
+      '+ Add task</button>' +
+      '<button type="button" class="btn btn-outline btn-small" ' +
+      'data-action="checklist-template">Use template</button>' +
+      (!list.length ? '<button type="button" class="btn btn-outline btn-small" ' +
+        'data-action="checklist-starter">Add starter checklist</button>' : '') +
+      '</div>';
+    const items = !list.length
+      ? '<p class="checklist-empty">Keep your bookings and preparations in one place. ' +
+        'Start with suggested tasks or add your own.</p>'
+      : '<ul class="checklist-list">' +
+        prioritized.map((item) => '<li class="checklist-item' +
+          (item.done ? ' is-done' : '') +
+          (!item.done && item.dueDate && item.dueDate < today ? ' vf2-overdue' : '') + '">' +
+          '<button type="button" class="checklist-toggle" data-action="checklist-toggle" ' +
+          'data-id="' + h(item.id) + '" aria-label="' +
+          h((item.done ? 'Mark incomplete: ' : 'Mark complete: ') + item.title) +
+          '" aria-pressed="' + (item.done ? 'true' : 'false') + '">' +
+          (item.done ? '✓' : '') + '</button>' +
+          '<div class="checklist-task-copy"><strong>' + h(item.title) + '</strong>' +
+          '<small>' + h(item.category || 'Preparation') + ' · ' +
+          h(item.priority || 'Normal') + ' priority</small>' +
+          (item.dueDate ? '<small>' +
+            (!item.done && item.dueDate < today ? 'Overdue: ' : 'Due: ') +
+            h(item.dueDate) + '</small>' : '') +
+          '</div><div class="inline-actions">' +
+          '<button type="button" class="btn-link" data-action="checklist-edit" data-id="' +
+          h(item.id) + '">Edit</button>' +
+          '<button type="button" class="btn-link negative" ' +
+          'data-action="checklist-delete" data-id="' + h(item.id) +
+          '" aria-label="Delete ' + h(item.title) + '">Delete</button>' +
+          '</div></li>').join("") + '</ul>';
+
+    return '<section class="panel trip-checklist-panel" aria-labelledby="checklistHeading">' +
+      '<div class="panel-head"><div><h2 id="checklistHeading">Travel checklist</h2>' +
+      '<p>' + summary.done + ' of ' + summary.total + ' tasks completed</p></div></div>' +
+      '<div class="progress" role="progressbar" aria-label="Checklist progress" ' +
+      'aria-valuenow="' + summary.percent +
+      '" aria-valuemin="0" aria-valuemax="100"><div style="width:' +
+      summary.percent + '%"></div></div>' +
+      '<p class="checklist-summary">Each trip keeps its own tasks and optional due dates.</p>' +
+      items + '<div style="margin-top:14px">' + actions + '</div></section>';
+  }
+
+  function handleChecklistAction(action, trip, itemId, app) {
+    if (!trip) return false;
+    const tasks = Array.isArray(trip.checklist) ? trip.checklist : [];
+    const save = () => {
+      app.saveTrips(trip.id);
+      app.notify("Checklist change queued — check cloud save status.");
+      app.render();
+    };
+
+    if (action === "checklist-template") {
+      app.showModal("Add tasks from a template",
+        app.selectField("taskTemplate","Travel checklist template",
+          "General preparation",Object.keys(CHECKLIST_TEMPLATES)),
+        (form) => {
+          const selected=CHECKLIST_TEMPLATES[form.taskTemplate];
+          if (!selected) {
+            app.notify("Choose a checklist template.");
+            return false;
+          }
+          const existing=new Set((Array.isArray(trip.checklist)?trip.checklist:[])
+            .map(item=>String(item.title||"").trim().toLowerCase()));
+          const candidates=selected.filter(title=>!existing.has(title.toLowerCase()));
+          if (!candidates.length) {
+            app.notify("All tasks from this template already exist.");
+            return false;
+          }
+          const current=Array.isArray(trip.checklist)?trip.checklist:[];
+          if (current.length+candidates.length>100) {
+            app.notify("Template would exceed 100 checklist tasks.");
+            return false;
+          }
+          trip.checklist=current.concat(candidates.map(title=>({
+            id:app.generateId(),title,dueDate:"",done:false,
+            category:/passport|visa|document|entry/i.test(title)?"Documents":
+              /pack/i.test(title)?"Packing":
+              /transport|transfer/i.test(title)?"Transport":"Preparation",
+            priority:"Normal"
+          })));
+          save();
+          return true;
+        });
+      return true;
+    }
+
+    if (action === "checklist-starter") {
+      if (tasks.length) return true;
+      trip.checklist = insights().STARTER_CHECKLIST.map((title) => ({
+        id: app.generateId(), title, dueDate: "", done: false,
+        category: title.toLowerCase().includes("passport") ||
+          title.toLowerCase().includes("visa") ? "Documents" :
+          title.toLowerCase().includes("packing") ? "Packing" : "Bookings",
+        priority: "Normal",
+      }));
+      save();
+      return true;
+    }
+
+    if (action === "checklist-toggle") {
+      const item = tasks.find((x) => x.id === itemId);
+      if (!item) return true;
+      item.done = !item.done;
+      save();
+      return true;
+    }
+
+    if (action === "checklist-delete") {
+      const item = tasks.find((x) => x.id === itemId);
+      if (!item) return true;
+      app.confirmRemove('Delete checklist task "' + item.title + '"?', () => {
+        trip.checklist = tasks.filter((x) => x.id !== itemId);
+      }, trip.id);
+      return true;
+    }
+
+    if (action === "checklist-add" || action === "checklist-edit") {
+      const existing = action === "checklist-edit"
+        ? tasks.find((x) => x.id === itemId) : null;
+      if (action === "checklist-edit" && !existing) return true;
+      const body = app.field("taskTitle", "Task", existing?.title || "",
+        "text", { required: true, placeholder: "e.g. Confirm hotel booking" }) +
+        app.field("taskDue", "Due date (optional)", existing?.dueDate || "", "date") +
+        app.selectField("taskCategory", "Category", existing?.category || "Preparation",
+          ["Preparation","Documents","Bookings","Transport","Packing","Health","Other"]) +
+        app.selectField("taskPriority", "Priority", existing?.priority || "Normal",
+          ["Low","Normal","High"]);
+      app.showModal(existing ? "Edit checklist task" : "New checklist task",
+        body, (form) => {
+          const title = (form.taskTitle || "").trim();
+          if (!title || title.length > 160) {
+            app.notify("Enter a task name of up to 160 characters.");
+            return false;
+          }
+          if (form.taskDue && !insights().dateUTC(form.taskDue)) {
+            app.notify("Choose a valid due date.");
+            return false;
+          }
+          if (!Array.isArray(trip.checklist)) trip.checklist = [];
+          if (existing) {
+            existing.title = title;
+            existing.dueDate = form.taskDue || "";
+            existing.category = form.taskCategory;
+            existing.priority = form.taskPriority;
+          } else {
+            if (trip.checklist.length >= 100) {
+              app.notify("Maximum 100 checklist tasks per trip.");
+              return false;
+            }
+            trip.checklist.push({
+              id: app.generateId(), title, dueDate: form.taskDue || "", done: false,
+              category: form.taskCategory, priority: form.taskPriority,
+            });
+          }
+          app.saveTrips(trip.id);
+          app.notify("Checklist saved locally — cloud confirmation pending.");
+          return true;
+        });
+      return true;
+    }
+    return false;
+  }
+
+  window.voyafundraFeatures = {
+    cardCountdown, renderInsights, renderChecklist, handleChecklistAction,
+  };
+})();
+````````
+
+### SOURCE: `trip-insights.js`
+
+Source Git blob: `dd118917f4dce9b8239fca636a5a46b8f16ce48c` · 6489 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+/* Pure financial, countdown, and checklist helpers shared by desktop/iPhone.
+ * All date math uses calendar dates in UTC; no timezone-shifted deadlines.
+ * No network, authentication, or database calls. */
+(() => {
+  const round2 = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const amount = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.max(0, n) : 0;
+  };
+  const dateUTC = (value) => {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const [y, m, d] = value.split("-").map(Number);
+    if (y < 1900 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+    const date = new Date(Date.UTC(y, m - 1, d));
+    if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 ||
+        date.getUTCDate() !== d) return null;
+    return date;
+  };
+  const dateISO = (date = new Date()) => {
+    if (!(date instanceof Date) || !Number.isFinite(date.getTime())) return null;
+    // A UTC ISO slice can show *yesterday* for travellers east of UTC,
+    // including the Maldives. Countdown refers to the user's LOCAL day.
+    const pad = (n) => String(n).padStart(2, "0");
+    return date.getFullYear() + "-" + pad(date.getMonth() + 1) +
+      "-" + pad(date.getDate());
+  };
+  const monthStamp = (date) => date.getUTCFullYear() * 12 + date.getUTCMonth();
+
+  function countdown(departure, currentDate = dateISO()) {
+    const target = dateUTC(departure);
+    const current = dateUTC(currentDate);
+    if (!target || !current) {
+      return { days: null, label: "Set a departure date to see the countdown", phase: "unset" };
+    }
+    const days = Math.round((target.getTime() - current.getTime()) / 86400000);
+    return {
+      days,
+      phase: days > 0 ? "upcoming" : days === 0 ? "today" : "past",
+      label: days > 0 ? days + " day" + (days !== 1 ? "s" : "") + " until departure" :
+        days === 0 ? "Departure day is today" :
+          "Departure was " + -days + " day" + (days !== -1 ? "s" : "") + " ago",
+    };
+  }
+
+  function contributions(trip, type = "saved") {
+    const people = Array.isArray(trip?.people) && trip.people.length
+      ? trip.people : [{ id: "legacy-a" }, { id: "legacy-b" }];
+    return (Array.isArray(trip?.savings) ? trip.savings : []).reduce((total, row) => {
+      return total + people.reduce((sum, person) => {
+        const newValue = row?.contributions?.[person.id];
+        const oldField = person.id === "legacy-a" ?
+          (type === "saved" ? "savedA" : "planA") :
+          (type === "saved" ? "savedB" : "planB");
+        return sum + amount(newValue ? newValue[type] :
+          (person.id === "legacy-a" || person.id === "legacy-b" ? row?.[oldField] : 0));
+      }, 0);
+    }, 0);
+  }
+
+  const savedPerMonth = (row, people, kind) => {
+    return people.reduce((total, person) => {
+      const item = row?.contributions?.[person.id];
+      const old = person.id === "legacy-a" ? (kind === "saved" ? "savedA" : "planA") :
+        person.id === "legacy-b" ? (kind === "saved" ? "savedB" : "planB") : null;
+      return total + amount(item ? item[kind] : old ? row?.[old] : 0);
+    }, 0);
+  };
+
+  function savingsHistory(trip) {
+    const people = Array.isArray(trip?.people) && trip.people.length
+      ? trip.people : [{ id: "legacy-a" }, { id: "legacy-b" }];
+    const rows = Array.isArray(trip?.savings) ? trip.savings : [];
+    return rows.map((row) => ({
+      month: typeof row.month === "string" ? row.month : "Unknown",
+      planned: round2(savedPerMonth(row, people, "planned")),
+      saved: round2(savedPerMonth(row, people, "saved")),
+    }));
+  }
+
+  function savingsForecast(trip, currentDate = dateISO()) {
+    const budget = amount(trip?.budget);
+    const saved = round2(contributions(trip));
+    const remaining = round2(Math.max(0, budget - saved));
+    const monthlyTarget = round2((Array.isArray(trip?.people) ? trip.people : [])
+      .reduce((sum, person) => sum + amount(person.monthlyTarget), 0));
+    const departure = dateUTC(trip?.departure);
+    const now = dateUTC(currentDate);
+    const days = countdown(trip?.departure, currentDate).days;
+    const remainingMonths = !departure || !now || days === null || days <= 0
+      ? 0 : Math.max(1, monthStamp(departure) - monthStamp(now) + 1);
+    const monthlyNeeded = remainingMonths > 0 ? round2(remaining / remainingMonths) : null;
+    const onTrack = monthlyNeeded === null ? null : monthlyTarget >= monthlyNeeded;
+    const history = savingsHistory(trip);
+    return {
+      budget, saved, remaining, monthlyTarget, remainingMonths,
+      monthlyNeeded, onTrack, progress: budget > 0
+        ? Math.min(100, round2(saved / budget * 100)) : 0,
+      history,
+    };
+  }
+
+  function cheapestTravelOption(trip) {
+    const rows = Array.isArray(trip?.options) ? trip.options : [];
+    const breakdowns = rows.map((option) => {
+      const ticket = amount(option.ticket);
+      const exchange = amount(option.dollars) * amount(option.rate);
+      const stay = amount(option.stay);
+      const extras = amount(option.other);
+      return {
+        id: option.id,
+        name: String(option.name || "Unnamed option"),
+        ticket: round2(ticket),
+        exchange: round2(exchange),
+        stay: round2(stay),
+        extras: round2(extras),
+        total: round2(ticket + exchange + stay + extras),
+      };
+    });
+    if (!breakdowns.length) return null;
+    const cheapest = breakdowns.reduce((low, item) => item.total < low.total ? item : low);
+    return {
+      ...cheapest,
+      budgetLeft: round2(amount(trip?.budget) - cheapest.total),
+      overBudget: cheapest.total > amount(trip?.budget),
+      count: breakdowns.length,
+    };
+  }
+
+  const STARTER_CHECKLIST = Object.freeze([
+    "Check passport validity",
+    "Review visa or entry requirements",
+    "Book or confirm flights",
+    "Confirm accommodation",
+    "Arrange travel insurance",
+    "Plan airport transfers",
+    "Prepare packing list",
+  ]);
+
+  function checklistSummary(trip) {
+    const items = Array.isArray(trip?.checklist) ? trip.checklist : [];
+    const done = items.filter((item) => item?.done === true).length;
+    return {
+      total: items.length,
+      done,
+      remaining: items.length - done,
+      percent: items.length ? Math.round(done * 100 / items.length) : 0,
+    };
+  }
+
+  window.voyafundraInsights = {
+    dateUTC, dateISO, countdown, savingsForecast, savingsHistory,
+    cheapestTravelOption, checklistSummary, STARTER_CHECKLIST,
+  };
+})();
+````````
+
+### SOURCE: `trip-v2-core.js`
+
+Source Git blob: `4b7b8962d37e6d1fa2fd8264261ff0a9f204afc4` · 13460 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+/* Voyafundra 2: tested, dependency-free finance and itinerary rules.
+   Amounts shown in MVR; USD values retain the exact bank rate used. */
+(() => {
+  const CATEGORIES = Object.freeze(["Flights","Accommodation","Food",
+    "Local Transport","Activities","Shopping","Other"]);
+  const KINDS = Object.freeze(["flight","hotel","transport","activity","meal","custom"]);
+  const STATUSES = Object.freeze(["idea","pending","confirmed","cancelled"]);
+  const dateRE = /^\d{4}-\d{2}-\d{2}$/;
+  const timeRE = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const round = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const str = (v,limit = 250) => {
+    const x = String(v ?? "").trim();
+    if (x.length > limit) throw new Error("A text field is too long.");
+    return x;
+  };
+  const positive = (v,maximum = 1e9) => {
+    if (v === null || v === undefined || String(v).trim() === "") {
+      throw new Error("Enter a valid amount.");
+    }
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > maximum)
+      throw new Error("Amount must be a non-negative number.");
+    return round(n);
+  };
+  const dateValid = (v) => {
+    if (!dateRE.test(String(v ?? ""))) return false;
+    const [year,month,day] = v.split("-").map(Number);
+    const stamp = new Date(Date.UTC(year,month-1,day));
+    return year >= 1900 && year <= 9999 && stamp.getUTCFullYear()===year &&
+      stamp.getUTCMonth()===month-1 && stamp.getUTCDate()===day;
+  };
+  function expenseInput(form) {
+    const expense_date = str(form.expense_date,10);
+    if (!dateValid(expense_date)) throw new Error("Choose a valid expense date.");
+    const category = str(form.category,70);
+    if (!category) throw new Error("Choose an expense category.");
+    const description = str(form.description,250);
+    if (!description) throw new Error("Enter an expense description.");
+    const currency = str(form.currency,3);
+    if (!["MVR","USD"].includes(currency)) throw new Error("Unsupported currency.");
+    const original_amount = positive(form.original_amount);
+    const submittedRate = currency==="MVR" ? 1 : Number(form.exchange_rate);
+    if (!Number.isFinite(submittedRate) || submittedRate<=0 || submittedRate>1e6)
+      throw new Error("Enter a positive bank exchange rate for USD.");
+    // Supabase stores the rate with six decimal places. Calculate MVR from
+    // that same rounded snapshot, so JSON exports can be validated reliably.
+    const exchange_rate = Math.round(submittedRate * 1e6) / 1e6;
+    if (exchange_rate <= 0) throw new Error("Exchange rate is too small.");
+    const amount_mvr = round(original_amount * exchange_rate);
+    if (amount_mvr > 1e9) throw new Error("Converted expense is too large.");
+    const entry_type = str(form.entry_type,10);
+    if (!["expense","refund"].includes(entry_type)) throw new Error("Choose a payment type.");
+    const payment_status = str(form.payment_status,10);
+    if (!["paid","planned"].includes(payment_status)) throw new Error("Choose payment status.");
+    if (entry_type === "refund" && payment_status !== "paid") {
+      throw new Error("Refunds must be recorded as completed.");
+    }
+    const booking_id = str(form.booking_id,150) || null;
+    return {
+      expense_date, category, description, original_amount, currency,
+      exchange_rate: currency==="MVR"?1:exchange_rate, amount_mvr,
+      entry_type, payment_status, booking_id, notes:str(form.notes,2000)
+    };
+  }
+  function itineraryInput(form) {
+    const kind = str(form.kind,15);
+    const booking_status = str(form.booking_status,15);
+    const title = str(form.title,250);
+    const start_date = str(form.start_date,10);
+    const end_date = str(form.end_date,10);
+    if (!KINDS.includes(kind)) throw new Error("Unsupported itinerary type.");
+    if (!STATUSES.includes(booking_status)) throw new Error("Invalid booking status.");
+    if (!title) throw new Error("Enter an itinerary title.");
+    if (!dateValid(start_date)) throw new Error("Choose a valid itinerary date.");
+    if (end_date && (!dateValid(end_date) || end_date < start_date)) {
+      throw new Error("End date cannot be before start date.");
+    }
+    const start_time = str(form.start_time,5) || null;
+    const end_time = str(form.end_time,5) || null;
+    if ((start_time && !timeRE.test(start_time)) ||
+        (end_time && !timeRE.test(end_time))) {
+      throw new Error("Use a valid 24-hour time.");
+    }
+    if (end_date && end_date === start_date && start_time && end_time &&
+        end_time < start_time) {
+      throw new Error("End time cannot be before start time.");
+    }
+    return {
+      kind,title,start_date,start_time,end_date:end_date||null,end_time,
+      time_zone:str(form.time_zone,80),location:str(form.location,250),
+      provider:str(form.provider,160),
+      booking_reference:str(form.booking_reference,160),booking_status,
+      committed_mvr:positive(form.committed_mvr || 0),
+      notes:str(form.notes,2000)
+    };
+  }
+  const savedAmount = (person,row,field) => {
+    const entry = row?.contributions?.[person.id];
+    const legacy = field==="saved" ?
+      (person.id==="legacy-a"?"savedA":"savedB") :
+      (person.id==="legacy-a"?"planA":"planB");
+    const v = entry ? entry[field] : row?.[legacy];
+    const n = Number(v || 0);
+    return Number.isFinite(n) && n>0?n:0;
+  };
+  function saverForecast(trip,currentDate) {
+    const people=Array.isArray(trip?.people)&&trip.people.length?
+      trip.people:[
+        {id:"legacy-a",name:trip?.personA||"Saver A",monthlyTarget:0},
+        {id:"legacy-b",name:trip?.personB||"Saver B",monthlyTarget:0}
+      ];
+    const savedRows=Array.isArray(trip?.savings)?trip.savings:[];
+    const target=Number(trip?.budget)||0;
+    const allSaved=people.reduce((total,p)=>total+
+      savedRows.reduce((sum,r)=>sum+savedAmount(p,r,"saved"),0),0);
+    const now=currentDate||localDate();
+    const due=trip?.departure;
+    const start = dateValid(now)?now.slice(0,7):null;
+    const finish=dateValid(due)?due.slice(0,7):null;
+    const months=start&&finish&&due>now?
+      Math.max(1,(Number(finish.slice(0,4))-Number(start.slice(0,4)))*12+
+        Number(finish.slice(5))-Number(start.slice(5))+1):0;
+    const remaining=Math.max(0,target-allSaved);
+    return {
+      totalSaved:round(allSaved),remaining:round(remaining),months,
+      requiredMonthly: months ? round(remaining/months) : null,
+      people:people.map(p=>{
+        const saved=round(savedRows.reduce((sum,r)=>sum+savedAmount(p,r,"saved"),0));
+        const planned=round(savedRows.reduce((sum,r)=>sum+savedAmount(p,r,"planned"),0));
+        const monthlyTarget=round(Math.max(0,Number(p.monthlyTarget)||0));
+        return {id:p.id,name:p.name,saved,planned,monthlyTarget,
+          projectedAdditional:round(monthlyTarget*months)};
+      })
+    };
+  }
+  function localDate(date = new Date()) {
+    const pad = n=>String(n).padStart(2,"0");
+    return date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate());
+  }
+  // USD is purchased *from* already-recorded MVR savings. Every exchange
+  // retains its own historical rate. Purchasing USD is neither new saving
+  // nor a trip expense, so the goal progress must not count it twice.
+  function usdPurchaseInput(form) {
+    const purchaseDate = str(form.purchaseDate,10);
+    if (!dateValid(purchaseDate)) throw Error("Choose a valid USD purchase date.");
+    const personId = str(form.personId,150);
+    if (!personId || !/^[a-zA-Z0-9_.-]{1,150}$/.test(personId))
+      throw Error("Choose the saver who purchased USD.");
+    const note = str(form.note,250);
+    const amount = Number(form.usdAmount);
+    if (!Number.isFinite(amount) || amount<=0 || amount>1e7 ||
+        String(form.usdAmount??"").trim()==="")
+      throw Error("Enter a positive USD amount.");
+    const usdAmount = round(amount);
+    if (usdAmount<=0 || Math.abs(amount-usdAmount)>0.0000001)
+      throw Error("USD amount must have no more than two decimal places.");
+    const bankRate=Number(form.mvrPerUsd);
+    if(!Number.isFinite(bankRate)||bankRate<=0||bankRate>1e6||
+       String(form.mvrPerUsd??"").trim()==="")
+      throw Error("Enter a positive bank rate in MVR per USD.");
+    const mvrPerUsd=Math.round(bankRate*1e6)/1e6;
+    if(mvrPerUsd<=0)throw Error("Bank rate is too small.");
+    const mvrCost=round(usdAmount*mvrPerUsd);
+    if (mvrCost<=0||mvrCost>1e9)
+      throw Error("The MVR cost must be positive and within limits.");
+    return {purchaseDate,personId,usdAmount,mvrPerUsd,mvrCost,note};
+  }
+
+  function usdSavingsWallet(trip) {
+    const savings=saverForecast(trip);
+    const purchases=Array.isArray(trip?.usdPurchases)?trip.usdPurchases:[];
+    const people=new Map(savings.people.map(p=>[p.id,{
+      id:p.id,name:p.name,savedMvr:round(p.saved),
+      mvrConvertedCents:0,usdCents:0
+    }]));
+    let convertedCents=0,usdCents=0;
+    for (const purchase of purchases) {
+      if (!people.has(purchase.personId)) {
+        throw Error("A USD purchase refers to a missing saver. Restore that saver before editing.");
+      }
+      const usd=Math.round(Number(purchase.usdAmount)*100);
+      const spent=Math.round(Number(purchase.mvrCost)*100);
+      if(!Number.isSafeInteger(usd)||usd<=0||!Number.isSafeInteger(spent)||spent<=0)
+        throw Error("A USD purchase has invalid saved amounts.");
+      const person=people.get(purchase.personId);
+      person.usdCents+=usd;
+      person.mvrConvertedCents+=spent;
+      convertedCents+=spent;usdCents+=usd;
+    }
+    return {
+      contributedMvr:round(savings.totalSaved),
+      mvrConverted:round(convertedCents/100),
+      mvrAvailable:round(savings.totalSaved-convertedCents/100),
+      usdHeld:round(usdCents/100),
+      effectiveRate:usdCents?Math.round(convertedCents/usdCents*10000)/10000:null,
+      purchases:purchases.length,
+      people:[...people.values()].map(p=>({
+        id:p.id,name:p.name,savedMvr:p.savedMvr,
+        mvrConverted:round(p.mvrConvertedCents/100),
+        mvrAvailable:round(p.savedMvr-p.mvrConvertedCents/100),
+        usdHeld:round(p.usdCents/100),
+      }))
+    };
+  }
+
+  function ensureUsdSavingsCovered(trip) {
+    const wallet=usdSavingsWallet(trip);
+    const overdrawn=wallet.people.find(p=>p.mvrAvailable < -0.001);
+    if(overdrawn)throw Error(
+      overdrawn.name+" has bought more USD than their recorded MVR savings cover. "+
+      "Increase their saved MVR or edit their USD purchases first."
+    );
+    return wallet;
+  }
+
+  function expenseSummary(expenses,budget) {
+    const rows=Array.isArray(expenses)?expenses:[];
+    let spentCents=0, plannedCents=0, refundsCents=0;
+    const categories=new Map();
+    for (const row of rows) {
+      const cents=Math.round(Number(row.amount_mvr||0)*100);
+      if (!Number.isSafeInteger(cents) || cents<0) continue;
+      const refund=row.entry_type==="refund";
+      if (row.payment_status==="planned") { plannedCents+=cents;continue; }
+      const effect=refund?-cents:cents;
+      spentCents+=effect;
+      if(refund) refundsCents+=cents;
+      categories.set(row.category,(categories.get(row.category)||0)+effect);
+    }
+    const cap = Math.max(0, Number(budget)||0);
+    return {
+      spent:round(spentCents/100),
+      planned:round(plannedCents/100),
+      refunds:round(refundsCents/100),
+      remaining:round(cap-spentCents/100),
+      overspent:spentCents/100>cap,
+      categories:[...categories.entries()].map(([category,cents])=>({
+        category,actual:round(cents/100)
+      })).sort((a,b)=>b.actual-a.actual)
+    };
+  }
+  function categoryBudgets(trip,expenses) {
+    const configured=trip?.budgetCategories && typeof trip.budgetCategories==="object" &&
+      !Array.isArray(trip.budgetCategories) ? trip.budgetCategories : {};
+    const summary=expenseSummary(expenses,trip?.budget);
+    const cat=new Map(summary.categories.map(x=>[x.category,x.actual]));
+    return Object.entries(configured).filter(([name,value])=>
+      name && Number.isFinite(Number(value)) && Number(value)>=0)
+      .map(([category,estimate])=>({
+        category,estimate:round(Number(estimate)),actual:cat.get(category)||0,
+        variance:round(Number(estimate)-(cat.get(category)||0))
+      }));
+  }
+  function groupItinerary(items) {
+    const rows=(Array.isArray(items)?items:[]).slice().sort((a,b)=>
+      String(a.start_date).localeCompare(String(b.start_date))||
+      String(a.start_time||"").localeCompare(String(b.start_time||""))||
+      String(a.title).localeCompare(String(b.title)));
+    const groups=[];
+    for(const row of rows) {
+      if(groups.at(-1)?.date!==row.start_date)groups.push({date:row.start_date,items:[]});
+      groups.at(-1).items.push(row);
+    }
+    return groups;
+  }
+  function checklistUpcoming(trip,currentDate=localDate()){
+    return (Array.isArray(trip?.checklist)?trip.checklist:[])
+      .filter(t=>!t.done)
+      .slice().sort((a,b)=>
+        String(a.dueDate||"9999").localeCompare(String(b.dueDate||"9999")))
+      .map(t=>({...t,overdue:!!(t.dueDate && dateValid(t.dueDate)&&t.dueDate<currentDate)}));
+  }
+  function csvSafe(value) {
+    let valueText=String(value??"");
+    if(/^[\s]*[=+@-]/.test(valueText))valueText="'"+valueText;
+    return '"'+valueText.replace(/"/g,'""')+'"';
+  }
+  window.voyafundraV2Core={
+    CATEGORIES,KINDS,STATUSES,expenseInput,itineraryInput,
+    saverForecast,usdPurchaseInput,usdSavingsWallet,ensureUsdSavingsCovered,
+    expenseSummary,categoryBudgets,groupItinerary,
+    checklistUpcoming,dateValid,localDate,csvSafe,round
+  };
+})();
+````````
+
+### SOURCE: `trip-v2-drafts.js`
+
+Source Git blob: `e19b00dc059f7601cbdc11ae9c0cdf3c7622db28` · 3009 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+/* Emergency journal for newly introduced expense and itinerary records.
+   Never stores tokens/passwords; records are readable to scripts in this
+   browser, so backup exports and this device must be kept private. */
+(() => {
+  const PREFIX="voyafundra.v2.draft.";
+  const valid = x=>typeof x==="string"&&/^[a-zA-Z0-9_.-]{1,150}$/.test(x);
+  const kinds=["trip_expenses","trip_plan_items"];
+  const key=(user,table,id)=>{
+    if(!valid(user)||!valid(id)||!kinds.includes(table))
+      throw new Error("Invalid recovery draft key.");
+    return PREFIX+user+"."+table+"."+id;
+  };
+  const clone = x=>JSON.parse(JSON.stringify(x));
+  function read(user,table,id) {
+    const raw=localStorage.getItem(key(user,table,id));
+    if(raw===null)return null;
+    try {
+      const data=JSON.parse(raw);
+      if(data.schema!=="voyafundra-v2-draft"||data.userId!==user||
+        data.table!==table||data.id!==id||!data.tripId||
+        !data.record||typeof data.token!=="string")throw Error();
+      return data;
+    } catch {
+      throw new Error("A local expense/itinerary draft is damaged. Do not clear site data.");
+    }
+  }
+  function list(user) {
+    if(!valid(user))throw new Error("Invalid recovery account.");
+    const prefix=PREFIX+user+".";
+    const keys=[];
+    for(let i=0;i<localStorage.length;i++){
+      const storageKey=localStorage.key(i);
+      if(storageKey?.startsWith(prefix))keys.push(storageKey);
+    }
+    return keys.sort().map(k=>{
+      const suffix=k.slice(prefix.length);
+      const table=kinds.find(t=>suffix.startsWith(t+"."));
+      if(!table)throw Error("Unknown recovery record. Do not clear site data.");
+      return read(user,table,suffix.slice(table.length+1));
+    });
+  }
+  function store(user,table,id,tripId,record,baseRevision) {
+    const storageKey=key(user,table,id);
+    if(!valid(tripId))throw Error("Invalid trip for recovery.");
+    const before=read(user,table,id);
+    const token=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
+    const payload={
+      schema:"voyafundra-v2-draft",userId:user,table,id,tripId,
+      record:clone(record),baseRevision:before?.baseRevision??baseRevision??null,
+      writtenAt:new Date().toISOString(),token,
+    };
+    const raw=JSON.stringify(payload);
+    if(raw.length>150000)throw Error("Recovery draft is too large.");
+    const current=list(user);
+    if(!before&&current.length>=60)throw Error("Too many unconfirmed recovery drafts.");
+    localStorage.setItem(storageKey,raw);
+    if(read(user,table,id)?.token!==token)throw Error("Recovery draft was not stored.");
+    return token;
+  }
+  function forget(user,table,id,token) {
+    const entry=read(user,table,id);
+    if(!entry)return false;
+    if(entry.token!==token)return false;
+    localStorage.removeItem(key(user,table,id));
+    if(localStorage.getItem(key(user,table,id))!==null)
+      throw Error("Could not clear a confirmed recovery draft.");
+    return true;
+  }
+  window.voyafundraV2Drafts={list,store,read,forget};
+})();
+````````
+
+### SOURCE: `trip-v2.css`
+
+Source Git blob: `6d63cc1f55901b89eb3c16e23bbd15f15ddd47a6` · 7344 original UTF-8 bytes.
+
+````````css
+/* Voyafundra 2 tabs and responsive workspace, using existing theme tokens. */
+.vf2-tabs{display:flex;align-items:stretch;gap:6px;overflow-x:auto;scrollbar-width:thin;
+  padding:5px 1px 9px;margin:18px 0;scroll-snap-type:x proximity}
+.vf2-tabs button{flex:0 0 auto;scroll-snap-align:start;padding:11px 13px;border:1px solid var(--border);
+  border-radius:10px;background:var(--surface);color:var(--text-secondary);
+  font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:45px}
+.vf2-tabs button.is-active{border-color:var(--primary);background:var(--surface-alt);
+  color:var(--text);box-shadow:inset 0 -3px var(--primary)}
+.vf2-tabs button:focus-visible,.vf2-actions button:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+.vf2-area{min-width:0}.vf2-panel[hidden]{display:none!important}
+.vf2-panel{min-width:0;display:grid;gap:15px}
+.vf2-panel>.panel{margin:0}
+.vf2-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.vf2-metric{padding:14px;border:1px solid var(--border);background:var(--surface-alt);border-radius:12px;
+  display:flex;flex-direction:column;gap:5px;min-width:0}
+.vf2-metric small{font-size:12px;color:var(--text-secondary);overflow-wrap:anywhere}
+.vf2-metric strong{font-size:19px;overflow-wrap:anywhere;line-height:1.2;color:var(--text)}
+.vf2-section{min-width:0}
+.vf2-section h2{font-size:18px}
+.vf2-toolbar,.vf2-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.vf2-toolbar{margin:15px 0}.vf2-toolbar .btn,.vf2-actions .btn{min-height:38px}
+.vf2-record-list{display:grid;gap:9px;margin-top:15px}
+.vf2-record{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;
+  padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface-alt);min-width:0}
+.vf2-record h3,.vf2-record strong{font-size:14px;margin:0;overflow-wrap:anywhere}
+.vf2-record p{font-size:12px;color:var(--text-secondary);margin:6px 0}
+.vf2-record small{font-size:12px;display:block;margin:5px 0;color:var(--text-secondary);overflow-wrap:anywhere}
+.vf2-record-right{display:grid;gap:7px;text-align:right;justify-items:end;min-width:120px}
+.vf2-record-right>.vf2-actions{justify-content:flex-end}
+.vf2-record .vf2-actions .btn{min-height:40px}
+.vf2-category-list{margin-top:18px;display:grid;gap:12px}
+.vf2-category-list h3{font-size:15px}
+.vf2-category-line{display:grid;grid-template-columns:1fr auto;gap:6px 10px;font-size:13px}
+.vf2-category-line>strong{font-size:12px;text-align:right}
+.vf2-meter{grid-column:1/-1;overflow:hidden;height:8px;border-radius:40px;background:var(--surface-hover)}
+.vf2-meter span{display:block;background:var(--primary);height:100%;max-width:100%;border-radius:40px}
+.vf2-saver-list{display:grid;gap:8px;margin:12px 0}
+.vf2-saver{display:flex;gap:12px;justify-content:space-between;padding:12px;
+  background:var(--surface-alt);border-radius:9px;border:1px solid var(--border)}
+.vf2-saver>div{display:grid;gap:6px}
+.vf2-saver>div:last-child{text-align:right}
+.vf2-saver strong{font-size:14px}.vf2-saver small{font-size:12px;color:var(--text-secondary)}
+.vf2-overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.vf2-summary{padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.vf2-summary h3{font-size:14px;margin:0 0 7px}.vf2-summary p{font-size:13px;min-height:38px;overflow-wrap:anywhere}
+.vf2-day{display:grid;gap:9px}
+.vf2-day>h3{padding:10px 13px;background:var(--surface-alt);border-radius:9px;margin:8px 0 0;font-size:14px}
+.vf2-hint{color:var(--text-secondary);font-size:12px;line-height:1.6;margin:8px 0}
+.vf2-empty{padding:22px;text-align:center;border:1px dashed var(--border-strong);
+  background:var(--surface-alt);border-radius:12px;font-size:13px;color:var(--text-secondary)}
+.vf2-notice{padding:14px;border:1px solid var(--border-strong);border-left:4px solid var(--primary);
+  border-radius:10px;background:var(--surface-alt);font-size:13px;line-height:1.5;display:flex;
+  gap:9px;align-items:center;flex-wrap:wrap}
+.vf2-form-message{font-size:13px;color:var(--negative);font-weight:700;grid-column:1/-1;overflow-wrap:anywhere}
+.vf2-draft-list{display:grid;gap:10px;max-height:45vh;overflow:auto}
+.vf2-draft-row{padding:12px;border:1px solid var(--border);border-radius:9px;display:grid;gap:8px}
+.vf2-draft-row small{color:var(--text-secondary)}
+.vf2-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:100%}
+.vf2-compare>div{min-width:0}
+.vf2-compare pre{font-size:11px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;
+  max-height:270px;overflow:auto;background:var(--surface-alt);
+  padding:10px;border:1px solid var(--border);border-radius:8px}
+.vf2-print-target{display:none}
+@media(max-width:900px){.vf2-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){
+  .vf2-tabs{margin:10px 0 14px;gap:5px}
+  .vf2-tabs button{padding:10px 11px;font-size:12px;min-height:44px}
+  .vf2-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .vf2-metric{padding:12px}.vf2-metric strong{font-size:16px}
+  .vf2-record{flex-direction:column;padding:13px;gap:10px}
+  .vf2-record-right{width:100%;text-align:left;justify-items:start}
+  .vf2-record-right>.vf2-actions{justify-content:flex-start}
+  .vf2-overview-grid{grid-template-columns:1fr}
+  .vf2-saver{flex-direction:column}
+  .vf2-saver>div:last-child{text-align:left}
+  .vf2-compare{grid-template-columns:1fr}
+  .vf2-record .btn,.vf2-toolbar .btn{min-height:44px}
+}
+@media print{
+  body>*:not(.vf2-print-target){display:none!important}
+  .vf2-print-target{display:block!important;padding:12px;color:#000!important;
+    background:white!important;font:13px/1.55 Arial,sans-serif}
+  .vf2-print-target h1{font-size:22px}.vf2-print-target h2{font-size:16px;margin-top:20px}
+}
+
+.mobile-settings-btn{display:none!important}
+@media(max-width:700px){
+  #appSidebar #mobileSettingsBtn{display:inline-flex!important;font-size:22px;line-height:1}
+  .checklist-item.vf2-overdue{border-left:3px solid var(--negative);padding-left:8px}
+}
+@media(min-width:701px){.checklist-item.vf2-overdue{border-left:3px solid var(--negative);padding-left:8px}}
+
+
+/* USD savings wallet: separate currency holdings and historical purchases. */
+.vf2-usd-wallet .vf2-saver-list { margin: 15px 0 20px; }
+.vf2-usd-wallet .vf2-saver {
+  background: var(--surface-alt);
+  border-left: 3px solid var(--primary);
+}
+.vf2-usd-wallet h3 { margin-top: 14px; }
+.vf2-usd-wallet .vf2-record-right strong { font-variant-numeric: tabular-nums; }
+.vf2-usd-preview {
+  grid-column: 1 / -1;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--text);
+  border-radius: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .vf2-usd-wallet .vf2-metrics { gap: 8px; }
+  .vf2-usd-wallet .vf2-record { gap: 12px; }
+  .vf2-usd-preview { font-size: 13px; }
+}
+
+
+.vf2-trip-currency {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 14px;
+  margin: 12px 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.vf2-trip-currency strong { color: var(--text); font-variant-numeric: tabular-nums; }
+````````
