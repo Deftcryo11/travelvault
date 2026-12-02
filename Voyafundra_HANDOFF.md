@@ -9270,3 +9270,1168 @@ test("recovery reuses the same expense and itinerary record identifiers",()=>{
     /Wait for the current expense or itinerary save to finish/);
 });
 ````````
+
+### SOURCE: `tests/trip-v2-drafts.test.cjs`
+
+Source Git blob: `a01fdd1f687028a092308be4e43b2e753e0411e2` · 2860 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const code=fs.readFileSync(path.resolve(__dirname,"../trip-v2-drafts.js"),"utf8");
+const store=new Map();
+const storage={
+  get length(){return store.size;},
+  key(i){return [...store.keys()][i]??null;},
+  getItem(k){return store.has(k)?store.get(k):null;},
+  setItem(k,v){store.set(k,String(v));},
+  removeItem(k){store.delete(k);}
+};
+const ctx=vm.createContext({window:{},localStorage:storage,Date,Math,JSON});
+vm.runInContext(code,ctx);
+const drafts=ctx.window.voyafundraV2Drafts;
+const user="11111111-2222-4333-8444-555555555555";
+const row={id:"tripExpense",trip_id:"trip-one",description:"Lunch",amount_mvr:230};
+
+test("version 2 drafts are isolated by account, table, and record",()=>{
+  store.clear();
+  const token=drafts.store(user,"trip_expenses","item-1","trip-one",row,1);
+  assert.equal(drafts.list(user).length,1);
+  assert.equal(drafts.list("11111111-2222-4333-8444-666666666666").length,0);
+  assert.equal(drafts.list(user)[0].baseRevision,1);
+  assert.equal(drafts.forget(user,"trip_expenses","item-1",token),true);
+  assert.equal(drafts.list(user).length,0);
+});
+
+test("a queued older write cannot erase a newer expense draft",()=>{
+  store.clear();
+  const first=drafts.store(user,"trip_expenses","item-1","trip-one",row,2);
+  const newer=drafts.store(user,"trip_expenses","item-1","trip-one",
+    {...row,amount_mvr:500},3);
+  assert.notEqual(first,newer);
+  assert.equal(drafts.forget(user,"trip_expenses","item-1",first),false);
+  assert.equal(drafts.list(user)[0].baseRevision,2);
+  assert.equal(drafts.list(user)[0].record.amount_mvr,500);
+  assert.equal(drafts.forget(user,"trip_expenses","item-1",newer),true);
+});
+
+test("damaged local drafts are not silently deleted",()=>{
+  store.clear();
+  storage.setItem("voyafundra.v2.draft."+user+".trip_expenses.item-1","{invalid");
+  assert.throws(()=>drafts.list(user),/damaged/);
+  assert.equal(store.size,1);
+  store.clear();
+});
+
+test("only activity tables with safe IDs may be journalled",()=>{
+  store.clear();
+  assert.throws(()=>drafts.store(user,"trips","x","trip-one",row,1),/Invalid/);
+  assert.throws(()=>drafts.store(user,"trip_expenses","../bad","trip-one",row,1),/Invalid/);
+  assert.equal(store.size,0);
+});
+
+test("new expense/plan writers use revision guards and journal first",()=>{
+ const source=fs.readFileSync(path.resolve(__dirname,"../trip-v2.js"),"utf8");
+ assert.match(source,/journal\(\)\.store\(/);
+ assert.match(source,/\.eq\("revision",baseRevision\)/);
+ assert.match(source,/\.eq\("revision",record\.revision\)/);
+ assert.match(source,/\.insert\(payload\)/);
+ assert.doesNotMatch(source,/\.upsert\(/);
+ assert.match(source,/window\.voyafundraV2\s*=/);
+ assert.match(source,/window\.confirm\(/);
+});
+````````
+
+### SOURCE: `tests/trip-v2-integration.test.cjs`
+
+Source Git blob: `0c5558969839285c00c6017bee2d6f279fd72de4` · 4328 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const root=path.resolve(__dirname,"..");
+const source=fs.readFileSync(path.join(root,"trip-v2.js"),"utf8");
+const pure=fs.readFileSync(path.join(root,"trip-v2-core.js"),"utf8");
+
+function harness({errorTable=null}={}) {
+  const handlers={};
+  const queries=[];
+  const element={addEventListener(type,cb){handlers[type]=cb;}};
+  const account="account-1";
+  const expenses=[
+    {id:"a",user_id:account,trip_id:"trip-1",category:"Food",
+      amount_mvr:"500",payment_status:"paid",entry_type:"expense"},
+    {id:"b",user_id:account,trip_id:"trip-1",category:"Food",
+      amount_mvr:"100",payment_status:"paid",entry_type:"refund"},
+    {id:"c",user_id:account,trip_id:"trip-2",category:"Food",
+      amount_mvr:"250",payment_status:"paid",entry_type:"expense"}
+  ];
+  const plans=[{id:"book-1",user_id:account,trip_id:"trip-1",
+    start_date:"2027-01-10",title:"Hotel",committed_mvr:2000}];
+  const client={
+    from(table) {
+      const options={table,where:{}};
+      const q={
+        select(){return q;},
+        eq(k,v){options.where[k]=v;return q;},
+        async order(){
+          queries.push(options);
+          if(table===errorTable)return {data:null,error:Error("Test cloud unavailable")};
+          return {data:(table==="trip_expenses"?expenses:plans)
+            .filter(x=>x.user_id===options.where.user_id),error:null};
+        }
+      };
+      return q;
+    }
+  };
+  const context=vm.createContext({
+    document:{getElementById(id){return id==="appContent"?element:
+      id==="modalBody"?{addEventListener(){}}:null;}},
+    window:{voyafundraV2Drafts:{list(){return[];}}},
+    supabaseClient:client,console,Date,Math,
+    cloudUserId:account,cloudReady:true,
+    trips:[{id:"trip-1",budget:10000},{id:"trip-2",budget:2000}],
+    notify(){},render(){}
+  });
+  vm.runInContext(pure+"\n"+source,context);
+  return {api:context.window.voyafundraV2,context,queries,handlers,account};
+}
+
+test("v2 workspace loads only signed-in owner records from both new tables",async()=>{
+ const h=harness();
+ assert.equal(await h.api.load(h.account),true);
+ assert.equal(h.queries.length,2);
+ assert.deepEqual(h.queries.map(q=>q.where.user_id),[h.account,h.account]);
+ assert.equal(h.api.exportRows().expenses.length,3);
+ assert.equal(h.api.exportRows().plan_items.length,1);
+ assert.equal(h.api.status().loadError,null);
+});
+
+test("trip spending is independent of savings, booking commitments, and other trips",async()=>{
+ const h=harness();
+ await h.api.load(h.account);
+ const sum=h.api.expenseSummary("trip-1");
+ assert.equal(sum.spent,400);
+ assert.equal(sum.categories[0].actual,400);
+ assert.equal(h.api.expenseSummary("trip-2").spent,250);
+ assert.equal(h.api.expenseSummary("missing").spent,0);
+ // The itinerary's 2000 MVR committed estimate is not a paid expense.
+ assert.equal(h.api.exportRows().plan_items[0].committed_mvr,2000);
+});
+
+test("account/session reset removes all cached account-specific records",async()=>{
+ const h=harness();
+ await h.api.load(h.account);
+ h.api.reset();
+ assert.equal(h.api.exportRows().expenses.length,0);
+ assert.equal(h.api.exportRows().plan_items.length,0);
+ assert.equal(h.api.status().unconfirmed,false);
+});
+
+test("loading failure is visible and prevents unsafe editing",async()=>{
+ const h=harness({errorTable:"trip_plan_items"});
+ assert.equal(await h.api.load(h.account),false);
+ assert.match(h.api.status().loadError,/unavailable/);
+ assert.equal(h.api.exportRows().expenses.length,0);
+});
+
+test("trip workspace and Settings integration retain existing navigation",()=>{
+ const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
+ const app=fs.readFileSync(path.join(root,"app.js"),"utf8");
+ const css=fs.readFileSync(path.join(root,"trip-v2.css"),"utf8");
+ const mobile=fs.readFileSync(path.join(root,"mobile.js"),"utf8");
+ assert.match(html,/id="settingsNav"/);
+ assert.match(html,/id="mobileSettingsBtn"/);
+ assert.match(app,/renderSettings\(\)/);
+ assert.match(source,/data-vf2-panel/);
+ assert.match(source,/aria-selected/);
+ assert.match(source,/ArrowRight/);
+ assert.match(css,/@media\(max-width:700px\)/);
+ assert.match(mobile,/const settings = document\.getElementById\("settingsNav"\)/);
+});
+````````
+
+### SOURCE: `tests/usd-savings.test.cjs`
+
+Source Git blob: `906c55be01c92f6c1cb02edefeb0691542d0d503` · 5215 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const root=path.resolve(__dirname,"..");
+const source=fs.readFileSync(path.join(root,"trip-v2-core.js"),"utf8");
+const ctx=vm.createContext({window:{},Date,Number,Math});
+vm.runInContext(source,ctx);
+const core=ctx.window.voyafundraV2Core;
+const copy=x=>JSON.parse(JSON.stringify(x));
+const trip=()=>({
+  id:"trip-1",budget:20000,departure:"2027-03-01",
+  people:[
+    {id:"a",name:"Me",monthlyTarget:3000},
+    {id:"b",name:"Friend",monthlyTarget:2500}
+  ],
+  savings:[
+    {id:"nov",month:"Nov 2026",contributions:{
+      a:{planned:5000,saved:5000},b:{planned:3000,saved:3000}
+    }}
+  ],
+  usdPurchases:[]
+});
+const input=(usd,rate,person="a")=>core.usdPurchaseInput({
+  purchaseDate:"2026-11-13",personId:person,
+  usdAmount:usd,mvrPerUsd:rate,note:"Bank exchange"
+});
+
+test("buying USD deducts exactly the historical MVR cost, not the saved total",()=>{
+  const t=trip();
+  t.usdPurchases=[{id:"usd-1",...input(200,15.4)}];
+  const w=copy(core.ensureUsdSavingsCovered(t));
+  assert.equal(w.contributedMvr,8000);
+  assert.equal(w.mvrConverted,3080);
+  assert.equal(w.mvrAvailable,4920);
+  assert.equal(w.usdHeld,200);
+  assert.equal(w.people[0].mvrAvailable,1920);
+  assert.equal(w.people[0].usdHeld,200);
+  assert.equal(core.saverForecast(t).totalSaved,8000,"currency conversion is not added saving");
+});
+
+test("different bank rates remain attached to each purchase",()=>{
+  const t=trip();
+  t.usdPurchases=[
+    {id:"usd-1",...input(200,15.4)},
+    {id:"usd-2",...input(50,15.7)},
+  ];
+  const w=copy(core.ensureUsdSavingsCovered(t));
+  assert.equal(t.usdPurchases[0].mvrCost,3080);
+  assert.equal(t.usdPurchases[1].mvrCost,785);
+  assert.equal(w.mvrConverted,3865);
+  assert.equal(w.usdHeld,250);
+  assert.equal(w.mvrAvailable,4135);
+  assert.equal(w.effectiveRate,15.46);
+});
+
+test("per-person wallets do not spend somebody else's MVR savings",()=>{
+  const t=trip();
+  t.usdPurchases=[{id:"usd-1",...input(150,15.5,"b")}];
+  const w=copy(core.ensureUsdSavingsCovered(t));
+  assert.equal(w.people[0].mvrAvailable,5000);
+  assert.equal(w.people[0].usdHeld,0);
+  assert.equal(w.people[1].mvrAvailable,675);
+  assert.equal(w.people[1].usdHeld,150);
+  t.usdPurchases.push({id:"usd-2",...input(100,15.5,"b")});
+  assert.throws(()=>core.ensureUsdSavingsCovered(t),/more USD than/);
+});
+
+test("edit and delete recalculate balances without changing earlier rates",()=>{
+  const t=trip();
+  const old={id:"usd-1",...input(100,15.25)};
+  t.usdPurchases=[old];
+  const edited={id:"usd-1",...input(120,15.6)};
+  const alternate={...t,usdPurchases:[edited]};
+  assert.equal(core.ensureUsdSavingsCovered(alternate).mvrAvailable,6128);
+  assert.equal(t.usdPurchases[0].mvrPerUsd,15.25,"editing must replace a row, not mutate original");
+  assert.equal(core.ensureUsdSavingsCovered({...t,usdPurchases:[]}).usdHeld,0);
+  assert.equal(core.ensureUsdSavingsCovered({...t,usdPurchases:[]}).mvrAvailable,8000);
+});
+
+test("negative, zero, bad dates, invalid savers, fractional cents and rates are rejected",()=>{
+  assert.throws(()=>input(0,15.4),/positive USD/);
+  assert.throws(()=>input(-10,15.4),/positive USD/);
+  assert.throws(()=>input(10.001,15.4),/two decimal/);
+  assert.throws(()=>input(50,0),/positive bank rate/);
+  assert.throws(()=>core.usdPurchaseInput({
+    purchaseDate:"2026-02-30",personId:"a",usdAmount:5,mvrPerUsd:15
+  }),/valid USD purchase date/);
+  assert.throws(()=>core.ensureUsdSavingsCovered({
+    ...trip(),usdPurchases:[{id:"x",...input(10,15.2,"missing")}]
+  }),/missing saver/);
+});
+
+test("reducing or deleting an already-exchanged monthly saving is blocked",()=>{
+  const t=trip();
+  t.usdPurchases=[{id:"usd-1",...input(200,15.4)}];
+  const reduced=copy(t);
+  reduced.savings[0].contributions.a.saved=2000;
+  assert.throws(()=>core.ensureUsdSavingsCovered(reduced),/more USD than/);
+  assert.throws(()=>core.ensureUsdSavingsCovered({...t,savings:[]}),/more USD than/);
+});
+
+test("legacy two-person trips can record per-saver USD purchases",()=>{
+ const legacy={id:"old",budget:10000,personA:"A",personB:"B",
+   savings:[{id:"j",month:"Jan 2026",savedA:4000,savedB:1000}]};
+ legacy.usdPurchases=[{id:"bought",...input(100,15,"legacy-a")}];
+ const w=copy(core.ensureUsdSavingsCovered(legacy));
+ assert.equal(w.contributedMvr,5000);
+ assert.equal(w.mvrAvailable,3500);
+ assert.equal(w.people[0].mvrAvailable,2500);
+ assert.equal(w.people[1].mvrAvailable,1000);
+});
+
+test("UI and savings edits use revision-protected trip persistence",()=>{
+ const app=fs.readFileSync(path.join(root,"app.js"),"utf8");
+ const ui=fs.readFileSync(path.join(root,"trip-v2.js"),"utf8");
+ assert.match(ui,/function usdWalletSection\(trip\)/);
+ assert.match(ui,/function usdPurchaseForm\(trip,existing=null\)/);
+ assert.match(ui,/mvrCost/);
+ assert.match(ui,/usdPurchases=candidate/);
+ assert.match(ui,/saveTrips\(trip.id\)/);
+ assert.match(app,/ensureUsdSavingsCovered\(\{\s*\.\.\.trip, savings:newSavings/);
+ assert.match(app,/ensureUsdSavingsCovered\(updated\)/);
+ assert.match(app,/savings: trip.savings.filter\(\(row\) => row.id !== id\)/);
+});
+````````
+
+### SOURCE: `trip-backup.js`
+
+Source Git blob: `1ba7f7e605710d41213693d4c7cd38b3cd4b9b15` · 19136 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+/*
+ * Explicit full-account trip backup / restore.
+ *
+ * Backups belong to the logged-in Supabase account, are downloaded locally,
+ * and include savings, travel comparisons, checklist, and notes.
+ * Restores are create-only: existing trip IDs are never overwritten/deleted.
+ */
+(() => {
+  const panel = document.getElementById("tripBackupPanel");
+  const exportBtn = document.getElementById("exportTripsBtn");
+  const importInput = document.getElementById("importTripsFile");
+  const restoreBtn = document.getElementById("restoreTripsBtn");
+  const preview = document.getElementById("tripBackupPreview");
+  const message = document.getElementById("tripBackupMessage");
+  const approval = document.getElementById("approveTripRestore");
+  if (!panel || !exportBtn || !importInput || !restoreBtn || !preview ||
+      !message || !approval) return;
+
+  const FORMAT = "voyafundra-trip-backup-v2";
+  const LEGACY_FORMAT = "voyafundra-trip-backup-v1";
+  const MAX_FILE_BYTES = 12 * 1024 * 1024;
+  const MAX_RECORDS = 1000;
+  const MAX_TRIPS = 120;
+  let restoring = false;
+  let candidate = null;
+
+  const text = (value, max = 500) => {
+    if (typeof value !== "string" || value.length > max) {
+      throw new Error("Backup contains an invalid text field.");
+    }
+    return value;
+  };
+  const optionalText = (value, max) => text(value ?? "", max);
+  const number = (value, max = 1e10) => {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0 || n > max) {
+      throw new Error("Backup contains an invalid amount.");
+    }
+    return n;
+  };
+  const validId = (value) => typeof value === "string" &&
+    /^[A-Za-z0-9_.-]{1,150}$/.test(value);
+  const safeDate = (value) => {
+    if (value === "" || value == null) return "";
+    if (!window.voyafundraInsights?.dateUTC(value)) {
+      throw new Error("Backup contains an invalid date.");
+    }
+    return value;
+  };
+
+  function validateTrip(t) {
+    if (!t || typeof t !== "object" || Array.isArray(t) ||
+        !validId(t.id)) throw new Error("Invalid trip record in backup.");
+    const people = (Array.isArray(t.people) ? t.people : []).map((p) => {
+      if (!p || !validId(p.id)) throw new Error("Invalid saver ID.");
+      return {
+        id: p.id,
+        name: text(p.name, 120),
+        monthlyTarget: number(p.monthlyTarget ?? 0),
+      };
+    });
+    if (people.length > 30) throw new Error("Too many savers.");
+    const options = (Array.isArray(t.options) ? t.options : []).map((option) => {
+      if (!option || !validId(option.id)) throw new Error("Invalid travel option.");
+      return {
+        id: option.id, name: text(option.name, 200),
+        ticket: number(option.ticket ?? 0), dollars: number(option.dollars ?? 0),
+        rate: number(option.rate ?? 0), stay: number(option.stay ?? 0),
+        other: number(option.other ?? 0),
+      };
+    });
+    if (options.length > 150) throw new Error("Too many travel options.");
+    const savings = (Array.isArray(t.savings) ? t.savings : []).map((row) => {
+      if (!row || !validId(row.id)) throw new Error("Invalid savings entry.");
+      const contributions = Object.create(null);
+      if (row.contributions && typeof row.contributions === "object") {
+        for (const [personId, contribution] of Object.entries(row.contributions)) {
+          if (!validId(personId) || !contribution || typeof contribution !== "object") {
+            throw new Error("Invalid savings contribution.");
+          }
+          contributions[personId] = {
+            planned: number(contribution.planned ?? 0),
+            saved: number(contribution.saved ?? 0),
+          };
+        }
+      }
+      return {
+        id: row.id, month: text(row.month, 35), contributions,
+        // Preserve legacy savings in older exports.
+        planA: number(row.planA ?? 0), savedA: number(row.savedA ?? 0),
+        planB: number(row.planB ?? 0), savedB: number(row.savedB ?? 0),
+      };
+    });
+    if (savings.length > 120) throw new Error("Too many savings entries.");
+    const usdPurchases = (Array.isArray(t.usdPurchases) ? t.usdPurchases : [])
+      .map((purchase) => {
+        if(!purchase || !validId(purchase.id)) {
+          throw new Error("Invalid USD savings purchase ID.");
+        }
+        if(!window.voyafundraV2Core?.usdPurchaseInput) {
+          throw new Error("USD savings validation is unavailable.");
+        }
+        const parsed=window.voyafundraV2Core.usdPurchaseInput(purchase);
+        if(!Number.isFinite(Number(purchase.mvrCost)) ||
+           Math.abs(Number(purchase.mvrCost)-parsed.mvrCost)>0.005) {
+          throw new Error("Backup USD purchase MVR cost does not match its saved rate.");
+        }
+        return {id:purchase.id,...parsed};
+      });
+    if (usdPurchases.length > 250 ||
+        new Set(usdPurchases.map(item => item.id)).size !== usdPurchases.length) {
+      throw new Error("Backup has too many or duplicate USD purchases.");
+    }
+    const checklist = (Array.isArray(t.checklist) ? t.checklist : []).map((item) => {
+      if (!item || !validId(item.id)) throw new Error("Invalid checklist item.");
+      return {
+        id: item.id, title: text(item.title, 160),
+        done: item.done === true, dueDate: safeDate(item.dueDate ?? ""),
+        category: optionalText(item.category, 60) || "Preparation",
+        priority: ["Low","Normal","High"].includes(item.priority)
+          ? item.priority : "Normal",
+      };
+    });
+    if (checklist.length > 100) throw new Error("Too many checklist tasks.");
+    const status = t.status ?? "Planning";
+    if (!["Planning", "Upcoming", "Completed"].includes(status)) {
+      throw new Error("Invalid trip status.");
+    }
+    const monthCount = Number(t.monthCount ?? 0);
+    if (!Number.isInteger(monthCount) || monthCount < 0 || monthCount > 60) {
+      throw new Error("Invalid savings month count.");
+    }
+    const startMonth = t.startMonth ?? "";
+    if (startMonth && !/^\d{4}-(0[1-9]|1[0-2])$/.test(startMonth)) {
+      throw new Error("Invalid starting month.");
+    }
+    const categorySource = t.budgetCategories ?? {};
+    if (!categorySource || typeof categorySource !== "object" ||
+        Array.isArray(categorySource) ||
+        Object.keys(categorySource).length > 40) {
+      throw new Error("Invalid budget categories.");
+    }
+    const budgetCategories = Object.create(null);
+    for (const [category, allocation] of Object.entries(categorySource)) {
+      if (!text(category,70)) throw new Error("Empty budget category.");
+      budgetCategories[category] = number(allocation);
+    }
+    const checkedUsdWallet=window.voyafundraV2Core?.ensureUsdSavingsCovered({
+      ...t, people, savings, usdPurchases
+    });
+    if(!checkedUsdWallet)throw new Error("Could not validate USD savings in backup.");
+    return {
+      id: t.id,
+      name: text(t.name, 160),
+      destination: text(t.destination, 250),
+      budget: number(t.budget ?? 0),
+      status,
+      departure: safeDate(t.departure),
+      returnDate: safeDate(t.returnDate),
+      startMonth,
+      monthCount,
+      notes: optionalText(t.notes, 4000),
+      createdAt: optionalText(t.createdAt, 60),
+      people, options, savings, checklist, budgetCategories, usdPurchases,
+      schemaVersion: 2,
+      personA: optionalText(t.personA, 120),
+      personB: optionalText(t.personB, 120),
+    };
+  }
+
+
+  function validateExpense(item) {
+    if (!item || !validId(item.id) || !validId(item.trip_id)) {
+      throw new Error("Invalid expense record.");
+    }
+    const safe = window.voyafundraV2Core?.expenseInput(item);
+    if (!safe) throw new Error("Expense parser unavailable.");
+    if (Math.abs(Number(item.amount_mvr)-safe.amount_mvr)>0.01) {
+      throw new Error("Expense currency conversion is inconsistent.");
+    }
+    return {id:item.id, trip_id:item.trip_id, ...safe};
+  }
+  function validatePlan(item) {
+    if (!item || !validId(item.id) || !validId(item.trip_id)) {
+      throw new Error("Invalid itinerary record.");
+    }
+    const safe = window.voyafundraV2Core?.itineraryInput(item);
+    if (!safe) throw new Error("Itinerary parser unavailable.");
+    return {id:item.id, trip_id:item.trip_id, ...safe};
+  }
+
+  function parseBackup(raw, userId) {
+    if (typeof raw !== "string" || raw.length > MAX_FILE_BYTES) {
+      throw new Error("Backup file exceeds the allowed size.");
+    }
+    let parsed;
+    try { parsed = JSON.parse(raw); }
+    catch { throw new Error("The selected file is not valid JSON."); }
+    const legacy=parsed?.format===LEGACY_FORMAT;
+    if (!parsed || (!legacy && parsed.format!==FORMAT) ||
+        !validId(parsed.account_id) || parsed.account_id!==userId ||
+        !Array.isArray(parsed.trips) || parsed.trips.length>MAX_TRIPS) {
+      throw new Error("This is not a supported backup for the signed-in account.");
+    }
+    if (!legacy && (!Array.isArray(parsed.expenses) ||
+        !Array.isArray(parsed.plan_items) ||
+        parsed.expenses.length>MAX_RECORDS ||
+        parsed.plan_items.length>MAX_RECORDS)) {
+      throw new Error("Invalid version 2 records or size.");
+    }
+    const tripList=parsed.trips.map(validateTrip);
+    const expenses=(legacy?[]:parsed.expenses).map(validateExpense);
+    const plan_items=(legacy?[]:parsed.plan_items).map(validatePlan);
+    for (const records of [tripList,expenses,plan_items]) {
+      const ids=records.map(item=>item.id);
+      if (new Set(ids).size!==ids.length) {
+        throw new Error("Backup contains duplicate record IDs.");
+      }
+    }
+    return {
+      format:parsed.format,account_id:parsed.account_id,
+      trips:tripList,expenses,plan_items
+    };
+  }
+
+  function readyForTransfer() {
+    if (!cloudReady || !cloudUserId || cloudWritesPending > 0 ||
+        cloudSaveError || cloudUnsavedTripIds.size ||
+        cloudRecoveryPendingDrafts.length || cloudRecoveryReadError ||
+        window.voyafundraV2?.status?.().unconfirmed || restoring) {
+      throw new Error("Resolve all pending, failed, or recovered trip edits first.");
+    }
+    if (!document.getElementById("modalLayer")?.classList.contains("hidden")) {
+      throw new Error("Close the trip editor before backing up or restoring.");
+    }
+  }
+
+  const download = (payload, filename) => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json",
+    }));
+    const a = document.createElement("a");
+    a.download = filename;
+    a.href = url;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
+  };
+
+  async function verifyAccount(expectedUser) {
+    const { data, error } = await supabaseClient.auth.getUser();
+    if (error || !data?.user || data.user.id !== expectedUser) {
+      throw new Error("Account changed while preparing the backup.");
+    }
+  }
+
+  async function exportAll() {
+    readyForTransfer();
+    exportBtn.disabled = true;
+    message.textContent = "Verifying your account and exporting saved cloud trips...";
+    try {
+      const userId = cloudUserId;
+      const epoch = cloudEpoch;
+      await verifyAccount(userId);
+      // Read independently from Supabase, never export stale dashboard caches.
+      const [tripResult,expenseResult,planResult]=await Promise.all([
+        supabaseClient.from("trips").select("id, trip_data")
+          .eq("user_id",userId).order("created_at",{ascending:false}),
+        supabaseClient.from("trip_expenses").select("*")
+          .eq("user_id",userId).order("expense_date",{ascending:false}),
+        supabaseClient.from("trip_plan_items").select("*")
+          .eq("user_id",userId).order("start_date",{ascending:true}),
+      ]);
+      if (tripResult.error || expenseResult.error || planResult.error) {
+        throw tripResult.error||expenseResult.error||planResult.error;
+      }
+      if (epoch !== cloudEpoch || cloudUserId !== userId) {
+        throw new Error("Account changed during export.");
+      }
+      const saved=(tripResult.data||[]).map(row=>validateTrip({
+        ...row.trip_data,id:row.id
+      }));
+      const expenses=(expenseResult.data||[]).map(validateExpense);
+      const plan_items=(planResult.data||[]).map(validatePlan);
+      if(saved.length>MAX_TRIPS||expenses.length>MAX_RECORDS||
+        plan_items.length>MAX_RECORDS)throw Error("Backup exceeds record limits.");
+      download({
+        format:FORMAT,created_at:new Date().toISOString(),
+        account_id:userId,trips:saved,expenses,plan_items
+      },"voyafundra-complete-backup-"+new Date().toISOString().slice(0,10)+".json");
+      message.textContent = "Backup download requested. Keep the file private.";
+    } catch (error) {
+      message.textContent = "Export failed: " + (error.message || String(error));
+    } finally {
+      exportBtn.disabled = false;
+    }
+  }
+
+  function updatePreview() {
+    if (!candidate) {
+      preview.textContent="Choose a Voyafundra backup to preview its contents.";
+      restoreBtn.disabled=true;
+      return;
+    }
+    const currentTrips=new Set(trips.map(x=>x.id));
+    const v2=window.voyafundraV2?.exportRows?.()||{expenses:[],plan_items:[]};
+    const expenseKeys=new Set(v2.expenses.map(x=>x.trip_id+"|"+x.id));
+    const planKeys=new Set(v2.plan_items.map(x=>x.trip_id+"|"+x.id));
+    const missingTrip=candidate.trips.filter(x=>!currentTrips.has(x.id));
+    const missingExpense=candidate.expenses.filter(x=>!expenseKeys.has(x.trip_id+"|"+x.id));
+    const missingPlan=candidate.plan_items.filter(x=>!planKeys.has(x.trip_id+"|"+x.id));
+    preview.textContent =
+      candidate.format+" backup:\n"+
+      candidate.trips.length+" trips ("+missingTrip.length+" possibly missing)\n"+
+      candidate.expenses.length+" expense entries ("+missingExpense.length+" possibly missing)\n"+
+      candidate.plan_items.length+" itinerary entries ("+missingPlan.length+" possibly missing)\n"+
+      "Existing record IDs are never overwritten. Missing records are checked again on Supabase before restore.\n"+
+      missingTrip.map(x=>"• "+x.name+" — "+x.destination).join("\n");
+    restoreBtn.disabled=(!missingTrip.length&&!missingExpense.length&&
+      !missingPlan.length)||!approval.checked||restoring;
+  }
+
+  async function readFile() {
+    candidate = null;
+    approval.checked = false;
+    restoreBtn.disabled = true;
+    const file = importInput.files?.[0];
+    if (!file) return updatePreview();
+    try {
+      readyForTransfer();
+      if (file.size > MAX_FILE_BYTES) throw new Error("Backup file is too large.");
+      candidate = parseBackup(await file.text(), cloudUserId);
+      updatePreview();
+      message.textContent = "Preview ready. Nothing has been written.";
+    } catch (error) {
+      preview.textContent = "";
+      message.textContent = "Cannot import: " + (error.message || String(error));
+    }
+  }
+
+  async function restoreMissing() {
+    if (!candidate || !approval.checked || restoring) return;
+    readyForTransfer();
+    const userId=cloudUserId;
+    if(candidate.account_id!==userId)throw Error("Wrong account backup.");
+    if(!window.confirm("Restore ONLY missing trips, expense entries and itinerary "+
+      "records from this backup? Existing records will not be overwritten."))return;
+    restoring=true;
+    cloudWritesPending++;
+    cloudWriteGeneration++;
+    restoreBtn.disabled=true;
+    const count={trips:0,expenses:0,plan_items:0};
+    try{
+      const epoch=cloudEpoch;
+      await verifyAccount(userId);
+      // Query current cloud IDs; this matters when another device has added
+      // a record since the preview. Conflicting INSERTs fail safely.
+      const [tripResult,expResult,planResult]=await Promise.all([
+        supabaseClient.from("trips").select("id").eq("user_id",userId),
+        supabaseClient.from("trip_expenses").select("id,trip_id").eq("user_id",userId),
+        supabaseClient.from("trip_plan_items").select("id,trip_id").eq("user_id",userId)
+      ]);
+      if(tripResult.error||expResult.error||planResult.error)
+        throw tripResult.error||expResult.error||planResult.error;
+      if(epoch!==cloudEpoch||cloudUserId!==userId)
+        throw Error("Account changed during restore.");
+      const tripIds=new Set((tripResult.data||[]).map(x=>x.id));
+      const expIds=new Set((expResult.data||[]).map(x=>x.trip_id+"|"+x.id));
+      const planIds=new Set((planResult.data||[]).map(x=>x.trip_id+"|"+x.id));
+
+      for(const trip of candidate.trips){
+        if(tripIds.has(trip.id))continue;
+        if(epoch!==cloudEpoch||cloudUserId!==userId)
+          throw Error("Account changed during restore.");
+        const {data,error}=await supabaseClient.from("trips").insert({
+          id:trip.id,user_id:userId,trip_data:trip
+        }).select("id,updated_at,revision");
+        if(error)throw error;
+        if(!data||data.length!==1)throw Error("Trip insertion not confirmed.");
+        tripIds.add(trip.id);
+        cloudTripVersions.set(trip.id,data[0].updated_at);
+        cloudTripRevisions.set(trip.id,data[0].revision);
+        trips.unshift(trip);count.trips++;
+      }
+      for(const [table,records,known,kind] of [
+        ["trip_expenses",candidate.expenses,expIds,"expenses"],
+        ["trip_plan_items",candidate.plan_items,planIds,"plan_items"]
+      ]){
+        for(const record of records){
+          const key=record.trip_id+"|"+record.id;
+          if(known.has(key))continue;
+          if(!tripIds.has(record.trip_id)) {
+            throw Error("Backup contains a record without a valid parent trip.");
+          }
+          if(epoch!==cloudEpoch||cloudUserId!==userId)
+            throw Error("Account changed during restore.");
+          const {data,error}=await supabaseClient.from(table).insert({
+            ...record,user_id:userId
+          }).select("id");
+          if(error)throw error;
+          if(!data||data.length!==1)throw Error("Record insertion not confirmed.");
+          known.add(key);count[kind]++;
+        }
+      }
+      await window.voyafundraV2?.reload?.();
+      render();
+      message.textContent="Restore confirmed: "+count.trips+" trips, "+
+        count.expenses+" expenses, "+count.plan_items+
+        " itinerary entries. Existing records were not overwritten.";
+      candidate=null;importInput.value="";approval.checked=false;
+    }catch(error){
+      message.textContent="Partial restore: "+count.trips+" trips, "+
+        count.expenses+" expenses and "+count.plan_items+
+        " itinerary entries inserted before an error: "+(error.message||String(error))+
+        ". No existing records were overwritten. Verify cloud status before retrying.";
+      await window.voyafundraV2?.reload?.();
+    }finally{
+      restoring=false;
+      cloudWritesPending=Math.max(0,cloudWritesPending-1);
+      updatePreview();
+    }
+  }
+
+  exportBtn.addEventListener("click", () => void exportAll());
+  importInput.addEventListener("change", () => void readFile());
+  approval.addEventListener("change", updatePreview);
+  restoreBtn.addEventListener("click", () => void restoreMissing().catch((error) => {
+    message.textContent = "Restore cancelled: " + (error.message || String(error));
+  }));
+  window.voyafundraBackup = {
+    parseBackup, validateTrip,
+    isBusy: () => restoring,
+  };
+})();
+````````
+
+### SOURCE: `trip-calendar.css`
+
+Source Git blob: `ee88b18a3b3286455063ac0e805e9efb19ac0443` · 3719 original UTF-8 bytes.
+
+````````css
+/* Voyafundra's native-looking, fully theme-aware trip date / month calendar.
+   Uses existing light/dark variables instead of introducing a new palette. */
+.vf-calendar { width: 100%; min-width: 0; }
+.vf-calendar-trigger {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+}
+.vf-calendar-trigger > svg { width: 19px; height: 19px; flex: none; }
+.vf-calendar-trigger > svg:first-child { color: var(--primary); }
+.vf-calendar-trigger > svg:last-child { color: var(--text-secondary); width: 15px; height: 15px; }
+.vf-calendar-trigger .vf-calendar-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vf-calendar-trigger[aria-expanded="true"] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--border-strong);
+}
+.vf-calendar-panel {
+  width: 100%;
+  min-width: 0;
+  margin-top: 8px;
+  padding: 10px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.vf-calendar-panel[hidden] { display: none !important; }
+.vf-calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  background: var(--surface-alt);
+  border-radius: 9px;
+  padding: 5px 6px;
+  font-size: 13px;
+}
+.vf-calendar-header strong { text-align: center; min-width: 0; }
+.vf-calendar-arrow {
+  width: 36px; height: 36px; flex: none;
+  border: 0; border-radius: 8px;
+  color: var(--text);
+  background: transparent;
+  font-size: 28px; line-height: 1;
+}
+.vf-calendar-arrow:hover, .vf-calendar-arrow:focus-visible { background: var(--surface-hover); }
+.vf-calendar-weekdays, .vf-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+.vf-calendar-weekdays { margin-top: 9px; text-align: center; }
+.vf-calendar-weekdays span {
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 750;
+  padding: 5px 0;
+}
+.vf-calendar-days { margin-top: 5px; }
+.vf-calendar-day, .vf-calendar-month {
+  display: grid;
+  place-items: center;
+  min-width: 0; width: 100%;
+  min-height: 36px;
+  padding: 3px 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  touch-action: manipulation;
+}
+.vf-calendar-day:hover, .vf-calendar-month:hover { background: var(--surface-hover); }
+.vf-calendar-day.is-today:not(.is-selected),
+.vf-calendar-month.is-today:not(.is-selected) { border-color: var(--primary); }
+.vf-calendar-day.is-selected, .vf-calendar-month.is-selected {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+.vf-calendar-months {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 12px;
+}
+.vf-calendar-month { min-height: 42px; }
+.vf-calendar-footer { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.vf-calendar-footer button {
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+.vf-calendar-footer button:hover { background: var(--surface-hover); }
+@media (max-width: 700px) {
+  .vf-calendar-trigger { min-height: 46px; font-size: 16px; }
+  .vf-calendar-panel { padding: 10px; }
+  .vf-calendar-day { min-height: 42px; font-size: 13px; }
+  .vf-calendar-month { min-height: 44px; font-size: 14px; }
+  .modal .close-btn { flex: 0 0 auto; min-width: 44px; min-height: 44px; }
+}
+````````
+
+### SOURCE: `trip-calendar.js`
+
+Source Git blob: `f5a38d2657506f0edeac0fb129a7b0322dbfaa2c` · 11573 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+/* Voyafundra trip-form calendar.
+   Theme-aware in-page date/month selection, without a third-party CDN.
+   The original ISO form field names and values remain unchanged. */
+(() => {
+  const pad = (value) => String(value).padStart(2, "0");
+  const datePattern = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+  const monthPattern = /^(\d{4})-(0[1-9]|1[0-2])$/;
+  const monthNames = ["January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"];
+  const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  let opened = null;
+
+  function daysInMonth(year, monthIndex) {
+    return new Date(year, monthIndex + 1, 0).getDate();
+  }
+
+  function parseDate(value) {
+    const match = datePattern.exec(value || "");
+    if (!match) return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    if (year < 100 || year > 9999 || day > daysInMonth(year, month)) return null;
+    return { year, month, day };
+  }
+
+  function parseMonth(value) {
+    const match = monthPattern.exec(value || "");
+    if (!match) return null;
+    const year = Number(match[1]);
+    if (year < 100 || year > 9999) return null;
+    return { year, month: Number(match[2]) - 1 };
+  }
+
+  function shiftMonth(year, month, delta) {
+    const total = year * 12 + month + delta;
+    return { year: Math.floor(total / 12), month: ((total % 12) + 12) % 12 };
+  }
+
+  function mondayIndex(year, month, day) {
+    return (new Date(year, month, day).getDay() + 6) % 7;
+  }
+
+  function dateLabel(value, kind) {
+    if (!value) return kind === "month" ? "Choose a month" : "Choose a date";
+    const parsed = kind === "month" ? parseMonth(value) : parseDate(value);
+    if (!parsed) return kind === "month" ? "Choose a month" : "Choose a date";
+    if (kind === "month") return monthNames[parsed.month] + " " + parsed.year;
+    return parsed.day + " " + monthNames[parsed.month].slice(0, 3) +
+      " " + parsed.year;
+  }
+
+  function closeAll() {
+    if (!opened) return;
+    opened.close(false);
+    opened = null;
+  }
+
+  function mount(form) {
+    if (!form) return;
+    closeAll();
+    form.querySelectorAll('input[type="date"], input[type="month"]').forEach((input) => {
+      const kind = input.type;
+      const field = input.closest(".field");
+      if (!field || input.dataset.voyafundraCalendar) return;
+      const label = field.querySelector("label");
+      const accessibleName = label?.textContent?.trim() ||
+        (kind === "month" ? "Month" : "Date");
+      const key = input.id;
+      input.dataset.voyafundraCalendar = kind;
+      // The original input remains the source of truth for FormData.
+      // Trip dates and savings start month are optional in the existing form.
+      input.type = "hidden";
+      input.hidden = true;
+
+      const root = document.createElement("div");
+      root.className = "vf-calendar";
+      const trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.id = key + "-picker";
+      trigger.className = "vf-calendar-trigger";
+      trigger.setAttribute("aria-haspopup", "dialog");
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ' +
+        'aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/>' +
+        '<path d="M7 3v4M17 3v4M3 10h18"/></svg>' +
+        '<span class="vf-calendar-label"></span>' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+        'stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+      const panel = document.createElement("div");
+      panel.className = "vf-calendar-panel";
+      panel.id = key + "-calendar";
+      panel.hidden = true;
+      panel.setAttribute("role", "group");
+      panel.setAttribute("aria-label", accessibleName + " calendar");
+      trigger.setAttribute("aria-controls", panel.id);
+      root.append(trigger, panel);
+      input.after(root);
+      if (label) label.htmlFor = trigger.id;
+
+      const now = new Date();
+      const initial = (kind === "month" ? parseMonth(input.value) : parseDate(input.value)) ||
+        { year: now.getFullYear(), month: now.getMonth() };
+      let year = initial.year;
+      let month = initial.month;
+
+      function syncLabel() {
+        const text = dateLabel(input.value, kind);
+        trigger.querySelector(".vf-calendar-label").textContent = text;
+        trigger.setAttribute("aria-label", accessibleName + ": " + text);
+      }
+
+      function choose(value) {
+        input.value = value;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        syncLabel();
+        close(true);
+      }
+
+      function render() {
+        if (year < 100 || year > 9999) return;
+        const heading = kind === "date" ?
+          monthNames[month] + " " + year : String(year);
+        let tiles = "";
+        const selected = kind === "month" ? parseMonth(input.value) : parseDate(input.value);
+        const today = new Date();
+
+        if (kind === "date") {
+          const emptyCount = mondayIndex(year, month, 1);
+          for (let i = 0; i < emptyCount; i += 1) {
+            tiles += '<span class="vf-calendar-empty" aria-hidden="true"></span>';
+          }
+          for (let day = 1; day <= daysInMonth(year, month); day += 1) {
+            const chosen = !!selected && selected.year === year &&
+              selected.month === month && selected.day === day;
+            const current = today.getFullYear() === year &&
+              today.getMonth() === month && today.getDate() === day;
+            const value = year + "-" + pad(month + 1) + "-" + pad(day);
+            tiles += '<button type="button" class="vf-calendar-day' +
+              (chosen ? ' is-selected' : '') + (current ? ' is-today' : '') +
+              '" data-vf-date="' + value + '" aria-label="' + day + ' ' +
+              monthNames[month] + ' ' + year + '" aria-pressed="' + chosen + '"' +
+              (current ? ' aria-current="date"' : '') + '>' + day + '</button>';
+          }
+        } else {
+          for (let index = 0; index < 12; index += 1) {
+            const chosen = !!selected && selected.year === year &&
+              selected.month === index;
+            const current = today.getFullYear() === year &&
+              today.getMonth() === index;
+            tiles += '<button type="button" class="vf-calendar-month' +
+              (chosen ? ' is-selected' : '') + (current ? ' is-today' : '') +
+              '" data-vf-month="' + year + '-' + pad(index + 1) +
+              '" aria-pressed="' + chosen + '">' + monthNames[index].slice(0, 3) +
+              '</button>';
+          }
+        }
+
+        const weekdayRow = kind === "date" ?
+          '<div class="vf-calendar-weekdays" aria-hidden="true">' +
+          weekdays.map((day) => '<span>' + day + '</span>').join("") + '</div>' : "";
+        panel.innerHTML =
+          '<div class="vf-calendar-header">' +
+          '<button type="button" class="vf-calendar-arrow" data-vf-step="-1" ' +
+          'aria-label="Previous ' + (kind === "date" ? 'month' : 'year') + '">‹</button>' +
+          '<strong>' + heading + '</strong>' +
+          '<button type="button" class="vf-calendar-arrow" data-vf-step="1" ' +
+          'aria-label="Next ' + (kind === "date" ? 'month' : 'year') + '">›</button>' +
+          '</div>' + weekdayRow +
+          '<div class="' + (kind === "date" ? 'vf-calendar-days' : 'vf-calendar-months') +
+          '">' + tiles + '</div>' +
+          '<div class="vf-calendar-footer">' +
+          '<button type="button" data-vf-today>Today</button>' +
+          '<button type="button" data-vf-clear>Clear</button></div>';
+      }
+
+      function close(restoreFocus) {
+        panel.hidden = true;
+        trigger.setAttribute("aria-expanded", "false");
+        if (opened?.panel === panel) opened = null;
+        if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
+      }
+
+      function open() {
+        closeAll();
+        const selected = kind === "month" ? parseMonth(input.value) : parseDate(input.value);
+        if (selected) { year = selected.year; month = selected.month; }
+        render();
+        panel.hidden = false;
+        trigger.setAttribute("aria-expanded", "true");
+        opened = { root, panel, close };
+        // Scrolling stays inside the trip modal on iPhone.
+        requestAnimationFrame(() => {
+          if (panel.hidden || !panel.isConnected) return;
+          const modal = panel.closest(".modal");
+          if (!modal) return;
+          const bottom = panel.getBoundingClientRect().bottom;
+          const available = modal.getBoundingClientRect().bottom - 24;
+          if (bottom > available) modal.scrollTop += bottom - available + 12;
+        });
+      }
+
+      trigger.addEventListener("click", () => {
+        if (panel.hidden) open();
+        else close(false);
+      });
+
+      panel.addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        if (!button || !panel.contains(button)) return;
+        if (button.hasAttribute("data-vf-step")) {
+          const step = Number(button.dataset.vfStep);
+          if (kind === "date") {
+            const next = shiftMonth(year, month, step);
+            year = next.year;
+            month = next.month;
+          } else {
+            year += step;
+          }
+          render();
+          // Keep keyboard focus inside the calendar after changing months.
+          panel.querySelector('[data-vf-step="' + step + '"]')?.focus();
+        } else if (button.hasAttribute("data-vf-date")) {
+          choose(button.dataset.vfDate);
+        } else if (button.hasAttribute("data-vf-month")) {
+          choose(button.dataset.vfMonth);
+        } else if (button.hasAttribute("data-vf-today")) {
+          const date = new Date();
+          choose(date.getFullYear() + "-" + pad(date.getMonth() + 1) +
+            (kind === "date" ? "-" + pad(date.getDate()) : ""));
+        } else if (button.hasAttribute("data-vf-clear")) {
+          choose("");
+        }
+      });
+
+      panel.addEventListener("keydown", (event) => {
+        const keyMoves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+        const focused = event.target.closest("button[data-vf-date]");
+        if (!focused || !Object.prototype.hasOwnProperty.call(keyMoves, event.key)) return;
+        const day = Number(focused.dataset.vfDate.slice(-2));
+        const next = Math.max(1, Math.min(daysInMonth(year, month), day + keyMoves[event.key]));
+        const nextValue = year + "-" + pad(month + 1) + "-" + pad(next);
+        panel.querySelector('[data-vf-date="' + nextValue + '"]')?.focus();
+        event.preventDefault();
+      });
+
+      syncLabel();
+    });
+  }
+
+  document.addEventListener("pointerdown", (event) => {
+    if (opened && !opened.root.contains(event.target)) closeAll();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && opened) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const current = opened;
+      current.close(true);
+    }
+  }, true);
+
+  window.voyafundraCalendar = {
+    mount,
+    closeAll,
+    // Small pure helpers used by automated tests.
+    utils: { daysInMonth, parseDate, parseMonth, shiftMonth, mondayIndex, dateLabel },
+  };
+})();
+````````
