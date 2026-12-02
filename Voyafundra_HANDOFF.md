@@ -6063,3 +6063,2280 @@ Source Git blob: `4db850ea2940d0c533a01b648fb915fa2a73afd6` · 4759 original UTF
   window.voyafundraDrafts = { record, list, forget, readEntry, covers };
 })();
 ````````
+
+### SOURCE: `styles.css`
+
+Source Git blob: `9e7a9b905637fc820ad63889229d7e99c42ce8b0` · 24681 original UTF-8 bytes.
+
+````````css
+/* ==========================================
+   TRAVELVAULT - MAIN STYLESHEET
+========================================== */
+
+/* ---------- THEME VARIABLES ---------- */
+
+:root {
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+
+  font-synthesis: none;
+
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --surface-alt: #f5f8fc;
+  --surface-hover: #eaf7f7;
+
+  --text: #182b46;
+  --text-secondary: #6c7e91;
+  --text-muted: #8494a5;
+
+  --border: #e3eaf2;
+  --border-strong: #d6e0ea;
+
+  --primary: #177d91;
+  --primary-hover: #136a7b;
+  --teal: #168798;
+  --positive: #118a76;
+  --negative: #c7534a;
+
+  --sidebar-bg: #102b4e;
+  --sidebar-text: #c5d7e8;
+  --sidebar-hover: #254768;
+  --sidebar-border: #365273;
+
+  --input-bg: #ffffff;
+  --table-head: #f1f6f9;
+  --table-foot: #f4f9f8;
+  --progress-bg: #e6edf2;
+
+  --shadow: 0 5px 19px rgba(29, 58, 91, 0.035);
+
+  color: var(--text);
+  background: var(--bg);
+}
+
+/* ---------- DARK MODE VARIABLES ---------- */
+
+body.dark-mode {
+  color-scheme: dark;
+
+  --bg: #152238;
+  --surface: #1e3049;
+  --surface-alt: #253b57;
+  --surface-hover: #304c6b;
+
+  --text: #e5edf8;
+  --text-secondary: #b4c4d8;
+  --text-muted: #9fb0c6;
+
+  --border: #34465e;
+  --border-strong: #405b78;
+
+  --primary: #2399a6;
+  --primary-hover: #1d8290;
+  --teal: #55d7b1;
+  --positive: #55d7b1;
+  --negative: #ff8e87;
+
+  --sidebar-bg: #101d32;
+  --sidebar-text: #c5d7e8;
+  --sidebar-hover: #254768;
+  --sidebar-border: #365273;
+
+  --input-bg: #101d32;
+  --table-head: #253b57;
+  --table-foot: #263e53;
+  --progress-bg: #34465e;
+
+  --shadow: 0 5px 19px rgba(0, 0, 0, 0.12);
+}
+
+/* ==========================================
+   GLOBAL RESET
+========================================== */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+a:focus-visible,
+label[for]:focus-visible {
+  outline: 2px solid #70adff;
+  outline-offset: 3px;
+}
+
+h1 {
+  font-size: 32px;
+  letter-spacing: -1px;
+  margin: 7px 0;
+}
+
+h2 {
+  font-size: 21px;
+  letter-spacing: -0.5px;
+  margin: 0;
+}
+
+h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+p {
+  line-height: 1.5;
+  margin: 6px 0;
+  color: var(--text-secondary);
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ==========================================
+   APPLICATION LAYOUT
+========================================== */
+
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  max-width: 1600px;
+  padding: 35px clamp(18px, 4vw, 64px) 22px;
+  background: var(--bg);
+}
+
+/* ==========================================
+   SIDEBAR
+========================================== */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+
+  width: 238px;
+  flex: 0 0 238px;
+  min-height: 100vh;
+
+  padding: 28px 16px;
+
+  background: var(--sidebar-bg);
+  color: #ffffff;
+}
+
+/* ---------- BRAND ---------- */
+
+.brand {
+  margin: 2px 8px 55px;
+
+  color: #ffffff;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -1px;
+
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.brand span:last-child {
+  color: #6ac7d0;
+}
+
+.brand-icon {
+  display: inline-grid;
+  place-items: center;
+
+  width: 36px;
+  height: 36px;
+  margin-right: 4px;
+
+  background: #1c8ca1;
+  border-radius: 11px;
+
+  color: #ffffff;
+  letter-spacing: 0;
+}
+
+/* ---------- NAVIGATION ---------- */
+
+.side-label {
+  margin: 0 14px 12px;
+
+  color: #91a6be;
+  font-size: 11px;
+  letter-spacing: 1.6px;
+}
+
+.sidebar .nav-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  width: 100%;
+  margin: 2px 0;
+  padding: 13px 15px;
+
+  background: transparent;
+  color: var(--sidebar-text);
+
+  border: 1px solid transparent;
+  border-radius: 10px;
+
+  text-align: left;
+  font-weight: 650;
+
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.sidebar .nav-link:hover {
+  background: var(--sidebar-hover);
+  color: #ffffff;
+}
+
+.sidebar .nav-link.active,
+.sidebar .nav-link.active:hover {
+  background: #ffffff;
+  color: #102b4d;
+  border-color: #d6e0ea;
+}
+
+/* ==========================================
+   TOPBAR
+========================================== */
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+
+  margin-bottom: 27px;
+}
+
+.topbar-info {
+  min-width: 0;
+}
+
+.eyebrow {
+  color: #268497;
+
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.topbar-actions .btn,
+.topbar-actions .theme-toggle {
+  min-height: 42px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* ---------- THEME TOGGLE ---------- */
+
+.theme-toggle {
+  padding: 10px 16px;
+
+  background: var(--surface);
+  color: var(--text);
+
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+
+  font-size: 14px;
+  font-weight: 600;
+
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.theme-toggle:hover {
+  background: var(--surface-hover);
+}
+
+/* ==========================================
+   BUTTONS
+========================================== */
+
+.btn {
+  padding: 11px 17px;
+
+  border: 1px solid transparent;
+  border-radius: 10px;
+
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+
+  transition: 0.15s ease;
+}
+
+.btn:hover {
+  filter: brightness(0.96);
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.btn-primary:hover {
+  background: var(--primary-hover);
+}
+
+.btn-outline {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.btn-outline:hover {
+  background: var(--surface-hover);
+}
+
+.btn-danger {
+  background: #fff3f1;
+  color: #be423a;
+  border-color: #f8d5d0;
+}
+
+.btn-small {
+  padding: 8px 11px;
+  font-size: 12px;
+}
+
+.btn-link {
+  padding: 7px;
+
+  background: transparent;
+  border: 0;
+
+  color: var(--primary);
+  font-weight: 750;
+}
+
+/* ==========================================
+   DASHBOARD STATISTICS
+========================================== */
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+
+  margin: 0 0 23px;
+}
+
+.stat,
+.panel,
+.trip-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+
+.stat {
+  padding: 19px 20px;
+}
+
+.stat-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.stat-value {
+  margin: 11px 0 3px;
+
+  color: var(--text);
+  font-size: clamp(19px, 2.2vw, 28px);
+  font-weight: 850;
+  letter-spacing: -0.9px;
+
+  overflow-wrap: anywhere;
+}
+
+.stat-note {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* ---------- VALUE COLORS ---------- */
+
+.positive {
+  color: var(--positive) !important;
+}
+
+.negative {
+  color: var(--negative) !important;
+}
+
+.teal {
+  color: var(--teal) !important;
+}
+
+/* ==========================================
+   TRIP LIST
+========================================== */
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+
+  margin: 22px 0 13px;
+}
+
+.section-head h2 {
+  font-size: 19px;
+}
+
+.trip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+  gap: 17px;
+}
+
+/* ---------- TRIP CARDS ---------- */
+
+.trip-card {
+  padding: 21px;
+  cursor: pointer;
+
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.trip-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 9px 28px rgba(0, 0, 0, 0.12);
+}
+
+.trip-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.trip-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.trip-name {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.trip-destination {
+  margin: 11px 0 3px;
+
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.trip-date {
+  margin: 13px 0 19px;
+
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* ---------- TRIP STATUS ---------- */
+
+.badge {
+  display: inline-block;
+
+  padding: 6px 9px;
+
+  background: #e7f4f4;
+  color: #117e85;
+
+  border-radius: 20px;
+
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.badge.upcoming {
+  background: #eef1ff;
+  color: #5768a9;
+}
+
+.badge.completed {
+  background: #e9edf4;
+  color: #65758d;
+}
+
+body.dark-mode .badge {
+  background: #164953;
+  color: #78e1dd;
+}
+
+body.dark-mode .badge.upcoming {
+  background: #303d6a;
+  color: #bbc9ff;
+}
+
+body.dark-mode .badge.completed {
+  background: #354259;
+  color: #d5e0ef;
+}
+
+/* ---------- CARD BUDGET ---------- */
+
+.card-bottom {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.card-bottom span {
+  display: block;
+
+  margin-bottom: 6px;
+
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.card-bottom strong {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.card-bottom strong.teal {
+  color: var(--teal);
+}
+
+/* ---------- PROGRESS BAR ---------- */
+
+.progress {
+  height: 8px;
+  margin-top: 13px;
+
+  background: var(--progress-bg);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.progress div {
+  height: 100%;
+
+  background: linear-gradient(90deg, #2399a6, #64cbb3);
+
+  border-radius: 10px;
+  transition: width 0.2s ease;
+}
+
+.progress-caption {
+  margin-top: 8px;
+
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* ==========================================
+   TRIP DETAILS
+========================================== */
+
+.panel {
+  padding: 22px;
+  margin: 17px 0;
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+
+  margin-bottom: 18px;
+}
+
+.panel-head p {
+  font-size: 13px;
+}
+
+.detail-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.detail-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+
+  margin-bottom: 17px;
+
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.back {
+  display: inline-block;
+  margin-bottom: 16px;
+}
+
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 17px;
+}
+
+/* ---------- PILLS ---------- */
+
+.pill-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pill {
+  padding: 5px 8px;
+
+  background: var(--surface-alt);
+  color: var(--text-secondary);
+
+  border-radius: 20px;
+  font-size: 11px;
+}
+
+/* ==========================================
+   TABLES
+========================================== */
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  min-width: 540px;
+
+  border-collapse: collapse;
+
+  color: var(--text);
+  text-align: left;
+  font-size: 13px;
+}
+
+.data-table th {
+  padding: 12px 10px;
+
+  background: var(--table-head);
+  color: var(--text-secondary);
+
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+}
+
+.data-table td {
+  padding: 13px 10px;
+
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.data-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-table tfoot td {
+  background: var(--table-foot);
+  font-weight: 850;
+}
+
+.number {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ==========================================
+   EMPTY TRIP STATES
+========================================== */
+
+.empty {
+  padding: 65px 15px;
+
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: 16px;
+
+  text-align: center;
+}
+
+.empty .emoji {
+  margin-bottom: 15px;
+  font-size: 48px;
+}
+
+.empty h2 {
+  margin-bottom: 9px;
+}
+
+.empty p {
+  max-width: 390px;
+  margin: 0 auto 18px;
+}
+
+/* Completed Trips - no create button */
+
+.completed-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+
+  min-height: 300px;
+  padding: 40px 20px;
+}
+
+.completed-empty p {
+  max-width: 380px;
+  margin-top: 10px;
+}
+
+/* ==========================================
+   MODALS
+========================================== */
+
+.modal-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+
+  display: grid;
+  place-items: center;
+
+  padding: 15px;
+  background: rgba(13, 36, 64, 0.66);
+}
+
+.modal {
+  width: min(100%, 620px);
+  max-height: min(90vh, 850px);
+
+  padding: 24px;
+
+  background: var(--surface);
+  color: var(--text);
+
+  border-radius: 17px;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.25);
+
+  overflow: auto;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  margin-bottom: 20px;
+}
+
+.close-btn {
+  display: grid;
+  place-items: center;
+
+  width: 32px;
+  height: 32px;
+
+  background: var(--surface-alt);
+  color: var(--text-secondary);
+
+  border: 0;
+  border-radius: 9px;
+
+  font-size: 24px;
+}
+
+/* ==========================================
+   FORMS
+========================================== */
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  min-width: 0;
+}
+
+.field.full {
+  grid-column: 1 / -1;
+}
+
+.field label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 11px;
+
+  background: var(--input-bg);
+  color: var(--text);
+
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  outline: 2px solid #70bbca;
+  outline-offset: 1px;
+}
+
+.field input::placeholder,
+.field textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.field .hint {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  flex-wrap: wrap;
+
+  margin-top: 22px;
+}
+
+/* ==========================================
+   MULTIPLE SAVERS
+========================================== */
+
+.people-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.saver-row {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    auto;
+
+  align-items: end;
+  gap: 9px;
+
+  padding: 10px;
+
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.saver-remove {
+  height: 42px;
+  font-size: 19px;
+}
+
+/* ==========================================
+   LOCATION AUTOCOMPLETE
+========================================== */
+
+.location-wrap {
+  position: relative;
+}
+
+.location-suggestions {
+  position: absolute;
+  top: 70px;
+  left: 0;
+  right: 0;
+  z-index: 12;
+
+  max-height: 220px;
+
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+
+  box-shadow: 0 12px 28px rgba(21, 57, 87, 0.18);
+  overflow-y: auto;
+}
+
+.location-option {
+  display: block;
+
+  width: 100%;
+  padding: 11px 13px;
+
+  background: var(--surface);
+  color: var(--text);
+
+  border: 0;
+  border-bottom: 1px solid var(--border);
+
+  text-align: left;
+  cursor: pointer;
+}
+
+.location-option:hover,
+.location-option:focus {
+  background: var(--surface-hover);
+}
+
+.location-option:last-child {
+  border-bottom: 0;
+}
+
+/* ==========================================
+   INFORMATION & MESSAGES
+========================================== */
+
+.subtle {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.no-data {
+  padding: 16px 0;
+
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.info-banner {
+  margin: 15px 0;
+  padding: 13px 15px;
+
+  background: var(--surface-alt);
+  color: var(--text-secondary);
+
+  border-radius: 10px;
+
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.rate-info {
+  margin: 9px 0;
+  padding: 10px 13px;
+
+  background: var(--surface-alt);
+  color: var(--text-secondary);
+
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.warning {
+  margin-top: 9px;
+  padding: 10px 13px;
+
+  background: #fff5e3;
+  color: #946625;
+
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.highlight {
+  background: var(--surface-hover);
+}
+
+.status-select {
+  padding: 8px 11px;
+
+  background: var(--input-bg);
+  color: var(--text);
+
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+}
+
+/* ---------- TABS ---------- */
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+
+  margin: 8px 0 15px;
+}
+
+.tabs button {
+  padding: 8px 13px;
+
+  background: var(--surface);
+  color: var(--text-secondary);
+
+  border: 1px solid var(--border);
+  border-radius: 9px;
+
+  font-weight: 700;
+}
+
+.tabs button.active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+/* ---------- TOAST ---------- */
+
+.toast {
+  position: fixed;
+  right: 26px;
+  bottom: 25px;
+  z-index: 60;
+
+  padding: 13px 20px;
+
+  background: #173d53;
+  color: #ffffff;
+
+  border-radius: 10px;
+  box-shadow: 0 10px 32px rgba(23, 61, 83, 0.25);
+
+  font-size: 13px;
+}
+
+/* ---------- FOOTER ---------- */
+
+.footer {
+  padding: 30px 0 0;
+
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* ==========================================
+   RESPONSIVE - TABLET
+========================================== */
+
+@media (max-width: 950px) {
+  .sidebar {
+    width: 190px;
+    flex-basis: 190px;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .two-col {
+    grid-template-columns: 1fr;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+  }
+
+  .topbar-actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* ==========================================
+   RESPONSIVE - MOBILE
+========================================== */
+
+@media (max-width: 650px) {
+  .app-shell {
+    display: block;
+  }
+
+  .sidebar {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+
+    width: 100%;
+    min-height: auto;
+    padding: 12px 15px;
+  }
+
+  .brand {
+    margin: 0 auto 0 0;
+    font-size: 18px;
+  }
+
+  .brand-icon {
+    width: 29px;
+    height: 29px;
+  }
+
+  .side-label,
+  .sidebar-bottom {
+    display: none;
+  }
+
+  .sidebar .nav-link {
+    width: auto;
+    padding: 9px;
+    font-size: 12px;
+  }
+
+  .sidebar .nav-link span {
+    display: none;
+  }
+
+  .main {
+    padding: 23px 15px;
+  }
+
+  .topbar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .topbar h1 {
+    font-size: 26px;
+  }
+
+  .topbar-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+
+    width: 100%;
+  }
+
+  .topbar-actions .btn,
+  .topbar-actions .theme-toggle {
+    min-height: 40px;
+    padding: 9px 12px;
+    font-size: 12px;
+  }
+
+  .stats {
+    gap: 9px;
+  }
+
+  .stat {
+    padding: 15px;
+  }
+
+  .stat-value {
+    font-size: 19px;
+  }
+
+  .trip-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .modal {
+    padding: 20px;
+  }
+
+  .detail-top {
+    align-items: flex-start;
+  }
+
+  .saver-row {
+    grid-template-columns: 1fr 1fr auto;
+    gap: 5px;
+  }
+
+  .saver-row .field label {
+    font-size: 10px;
+  }
+}
+
+/* ==========================================
+   TRAVELVAULT AUTHENTICATION
+========================================== */
+
+body:not(.authenticated) .app-shell {
+  display: none !important;
+}
+
+.auth-screen {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+  min-height: 100vh;
+  padding: 24px;
+
+  background: #f4f7fb;
+}
+
+.auth-screen.hidden {
+  display: none;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 36px;
+
+  background: #ffffff;
+  color: #182b46;
+
+  border: 1px solid #e3eaf2;
+  border-radius: 18px;
+
+  box-shadow: 0 12px 40px rgba(29, 58, 91, 0.08);
+
+  text-align: center;
+}
+
+.auth-logo {
+  display: grid;
+  place-items: center;
+
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 18px;
+
+  background: #1c8ca1;
+  color: #ffffff;
+
+  border-radius: 14px;
+  font-size: 29px;
+}
+
+.auth-card h1 {
+  margin-bottom: 6px;
+}
+
+.auth-card p {
+  margin-bottom: 24px;
+  font-size: 14px;
+}
+
+.auth-card .field {
+  margin-bottom: 16px;
+  text-align: left;
+}
+
+.auth-card .field input {
+  background: #ffffff;
+  color: #182b46;
+}
+
+.auth-submit {
+  width: 100%;
+  margin: 8px 0 16px;
+  padding: 13px;
+}
+
+.auth-message {
+  min-height: 20px;
+  margin-top: 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.auth-message.error {
+  color: #c7534a;
+}
+
+.auth-message.success {
+  color: #118a76;
+}
+
+body.dark-mode .auth-screen {
+  background: #152238;
+}
+
+body.dark-mode .auth-card {
+  background: #1e3049;
+  color: #e5edf8;
+  border-color: #34465e;
+}
+
+body.dark-mode .auth-card p,
+body.dark-mode .auth-card h1 {
+  color: #e5edf8;
+}
+
+body.dark-mode .auth-card .field label {
+  color: #b4c4d8;
+}
+
+body.dark-mode .auth-card .field input {
+  background: #101d32;
+  color: #ffffff;
+  border-color: #34465e;
+}
+
+body.dark-mode .auth-message.error {
+  color: #ff8e87;
+}
+
+body.dark-mode .auth-message.success {
+  color: #55d7b1;
+}
+
+/* ==========================================
+   MODAL TEXT SELECTION
+========================================== */
+
+.modal {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.modal input,
+.modal textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* ==========================================
+   HEADER BUTTON LAYOUT
+========================================== */
+
+.topbar-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.topbar-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar-actions-row > button {
+  flex: 1;
+  min-height: 42px;
+}
+
+.topbar-actions .new-trip-btn {
+  width: 100%;
+  min-height: 42px;
+}
+
+/* Keep HTML hidden buttons hidden */
+[hidden] {
+  display: none !important;
+}
+
+/* ==========================================
+   INITIAL LOADING SCREEN
+========================================== */
+
+.app-loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+  background: var(--bg);
+  color: var(--text);
+}
+
+.loading-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+
+  padding: 32px;
+  text-align: center;
+}
+
+.loading-logo {
+  display: grid;
+  place-items: center;
+
+  width: 64px;
+  height: 64px;
+
+  background: #1c8ca1;
+  color: #ffffff;
+
+  border-radius: 16px;
+  font-size: 32px;
+}
+
+.loading-content h2 {
+  font-size: 24px;
+}
+
+.loading-content p {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.loading-spinner {
+  width: 30px;
+  height: 30px;
+
+  border: 3px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+
+  animation: travelvault-spin 0.8s linear infinite;
+}
+
+@keyframes travelvault-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Hide both app and login until auth is checked */
+body.auth-pending .app-shell,
+body.auth-pending .auth-screen {
+  display: none !important;
+}
+
+body:not(.auth-pending) .app-loading-screen {
+  display: none;
+}
+
+/* ==========================================
+   SIDEBAR BACKUPS
+========================================== */
+
+/* Hide Import Backup for now */
+.sidebar .import-label {
+  display: none;
+}
+
+/* Keep Export Backup accessible */
+.sidebar .sidebar-button {
+  margin-top: 12px;
+}
+
+/* ==========================================
+   VOYAFUNDRA BRANDING
+========================================== */
+
+.brand {
+  font-size: 22px;
+  letter-spacing: -0.8px;
+}
+
+.brand span:last-child {
+  color: #69d9ce;
+}
+
+.brand-icon,
+.auth-logo,
+.loading-logo {
+  background: linear-gradient(135deg, #168a9c, #24a9ad);
+}
+
+.brand-icon {
+  box-shadow: 0 4px 12px rgba(22, 138, 156, 0.2);
+}
+
+.auth-card h1,
+.loading-content h2 {
+  font-weight: 800;
+  letter-spacing: -0.8px;
+}
+
+@media (max-width: 650px) {
+  .brand {
+    font-size: 18px;
+  }
+}
+
+/* ==========================================
+   MOBILE HEADER
+========================================== */
+
+@media (max-width: 650px) {
+  .topbar-actions {
+    width: 100%;
+  }
+
+  .topbar-actions-row {
+    width: 100%;
+  }
+
+  .topbar-actions-row > button {
+    min-width: 0;
+  }
+
+  .topbar-actions .new-trip-btn {
+    width: 100%;
+  }
+}
+
+
+/* ==========================================
+   VOYAFUNDRA PASSWORD RECOVERY
+========================================== */
+
+.auth-card .auth-extra-form {
+  margin-top: 16px;
+  text-align: left;
+}
+
+.auth-card .auth-extra-form h2,
+.auth-card .auth-extra-form > p {
+  text-align: center;
+}
+
+.auth-card .auth-extra-form h2 {
+  font-size: 21px;
+  margin-bottom: 8px;
+}
+
+.auth-card .auth-extra-form > p {
+  margin-bottom: 20px;
+}
+
+.auth-recovery-link {
+  display: block;
+  margin: 0 auto 8px;
+  min-height: 40px;
+}
+
+.auth-card .auth-extra-form button {
+  min-height: 44px;
+}
+
+.auth-card .auth-extra-form .field input {
+  width: 100%;
+  font-size: 16px;
+}
+
+@media (max-width: 700px) {
+  .auth-card .auth-extra-form { margin-top: 14px; }
+  .auth-card .auth-extra-form .auth-submit { width: 100%; }
+}
+````````
+
+### SOURCE: `supabase-conf.js`
+
+Source Git blob: `96c58487f9062e4470f87c02dee1d6f66659b6d5` · 487 original UTF-8 bytes · credential literal redacted.
+
+````````javascript
+
+"use strict";
+
+/* ==========================================
+   TRAVELVAULT SUPABASE CONNECTION
+========================================== */
+
+const SUPABASE_URL =
+  "https://swrhzkbrnszecywaoqrz.supabase.co";
+
+const SUPABASE_PUBLISHABLE_KEY =
+  "REDACTED_SUPABASE_PUBLISHABLE_KEY";
+
+// Create the Supabase client
+window.supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
+);
+
+console.log("TravelVault: Supabase client initialized.");
+````````
+
+### SOURCE: `supabase/migrations/20261109041100_add_voyafundra_v2_expenses_and_plan_items.sql`
+
+Source Git blob: `320c6c2b6fa72a597cb4d4de0b089ed3e5fb796f` · 5902 original UTF-8 bytes.
+
+````````sql
+-- Applied to the existing Supabase project as
+-- 20261109041100_add_voyafundra_v2_expenses_and_plan_items.
+-- Additive only: existing public.trips rows remain untouched.
+create or replace function public.voyafundra_set_activity_revision()
+returns trigger language plpgsql security invoker set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.revision := 1;
+    new.created_at := clock_timestamp();
+    new.updated_at := new.created_at;
+  elsif tg_op = 'UPDATE' then
+    new.revision := old.revision + 1;
+    new.created_at := old.created_at;
+    new.updated_at := greatest(clock_timestamp(), old.updated_at + interval '1 microsecond');
+    new.user_id := old.user_id;
+    new.trip_id := old.trip_id;
+    new.id := old.id;
+  end if;
+  return new;
+end;
+$$;
+
+create table if not exists public.trip_expenses (
+  id text not null,
+  user_id uuid not null,
+  trip_id text not null,
+  expense_date date not null,
+  category text not null default 'Other' check (length(category) between 1 and 70),
+  description text not null check (length(description) between 1 and 250),
+  original_amount numeric(14,2) not null check (original_amount >= 0 and original_amount <= 1000000000),
+  currency text not null default 'MVR' check (currency in ('MVR','USD')),
+  exchange_rate numeric(14,6) not null default 1 check (exchange_rate > 0 and exchange_rate <= 1000000),
+  amount_mvr numeric(14,2) not null check (amount_mvr >= 0 and amount_mvr <= 1000000000),
+  entry_type text not null default 'expense' check (entry_type in ('expense','refund')),
+  payment_status text not null default 'paid' check (payment_status in ('paid','planned')),
+  booking_id text,
+  notes text not null default '' check (length(notes) <= 2000),
+  revision bigint not null default 1 check (revision >= 1),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint trip_expenses_pkey primary key (user_id,trip_id,id),
+  constraint trip_expenses_parent_fkey foreign key (user_id,trip_id)
+    references public.trips (user_id,id) on delete cascade,
+  constraint trip_expenses_booking_len check
+    (booking_id is null or length(booking_id) between 1 and 150)
+);
+
+create table if not exists public.trip_plan_items (
+  id text not null,
+  user_id uuid not null,
+  trip_id text not null,
+  kind text not null default 'activity'
+    check (kind in ('flight','hotel','transport','activity','meal','custom')),
+  title text not null check (length(title) between 1 and 250),
+  start_date date not null,
+  start_time time without time zone,
+  end_date date,
+  end_time time without time zone,
+  time_zone text not null default '' check (length(time_zone) <= 80),
+  location text not null default '' check (length(location) <= 250),
+  provider text not null default '' check (length(provider) <= 160),
+  booking_reference text not null default '' check (length(booking_reference) <= 160),
+  booking_status text not null default 'idea' check (booking_status in ('idea','pending','confirmed','cancelled')),
+  committed_mvr numeric(14,2) not null default 0 check (committed_mvr >= 0 and committed_mvr <= 1000000000),
+  notes text not null default '' check (length(notes) <= 2000),
+  revision bigint not null default 1 check (revision >= 1),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint trip_plan_items_pkey primary key (user_id,trip_id,id),
+  constraint trip_plan_items_parent_fkey foreign key (user_id,trip_id)
+    references public.trips (user_id,id) on delete cascade,
+  constraint trip_plan_items_end_after_start
+    check (end_date is null or end_date >= start_date)
+);
+
+create index if not exists trip_expenses_by_trip_date
+  on public.trip_expenses(user_id,trip_id,expense_date desc);
+create index if not exists trip_plan_items_by_trip_date
+  on public.trip_plan_items(user_id,trip_id,start_date,start_time);
+
+drop trigger if exists voyafundra_expense_revision on public.trip_expenses;
+create trigger voyafundra_expense_revision
+  before insert or update on public.trip_expenses for each row
+  execute function public.voyafundra_set_activity_revision();
+drop trigger if exists voyafundra_plan_revision on public.trip_plan_items;
+create trigger voyafundra_plan_revision
+  before insert or update on public.trip_plan_items for each row
+  execute function public.voyafundra_set_activity_revision();
+
+alter table public.trip_expenses enable row level security;
+alter table public.trip_plan_items enable row level security;
+
+create policy "Read own expenses" on public.trip_expenses
+  for select to authenticated using ((select auth.uid())=user_id);
+create policy "Create own expenses" on public.trip_expenses
+  for insert to authenticated with check ((select auth.uid())=user_id);
+create policy "Update own expenses" on public.trip_expenses
+  for update to authenticated using ((select auth.uid())=user_id)
+  with check ((select auth.uid())=user_id);
+create policy "Delete own expenses" on public.trip_expenses
+  for delete to authenticated using ((select auth.uid())=user_id);
+
+create policy "Read own plan items" on public.trip_plan_items
+  for select to authenticated using ((select auth.uid())=user_id);
+create policy "Create own plan items" on public.trip_plan_items
+  for insert to authenticated with check ((select auth.uid())=user_id);
+create policy "Update own plan items" on public.trip_plan_items
+  for update to authenticated using ((select auth.uid())=user_id)
+  with check ((select auth.uid())=user_id);
+create policy "Delete own plan items" on public.trip_plan_items
+  for delete to authenticated using ((select auth.uid())=user_id);
+
+grant select,insert,update,delete on
+  public.trip_expenses,public.trip_plan_items to authenticated;
+revoke all on public.trip_expenses,public.trip_plan_items from anon;
+revoke execute on function public.voyafundra_set_activity_revision()
+  from public,anon,authenticated;
+````````
+
+### SOURCE: `tests/cloud-recovery.test.cjs`
+
+Source Git blob: `f84edfaad5024065362f5f7e5144e2834f2af3dd` · 4723 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const app = fs.readFileSync(path.resolve(__dirname, "../app.js"), "utf8");
+const ui = fs.readFileSync(path.resolve(__dirname, "../experience.js"), "utf8");
+const start = app.indexOf("async function refreshCloudTripsSafely(");
+const end = app.indexOf("\n/**\n * Clear all trip information", start);
+assert.ok(start > 0 && end > start, "Recovery functions must exist");
+const codeUnderTest = app.slice(start, end);
+
+function createSession(options = {}) {
+  const remote = options.remote ?? [{
+    id: "trip-a", trip_data: { id: "trip-a", name: "Newer cloud copy" },
+    updated_at: "2026-11-01T10:00:00Z"
+  }];
+  const ctx = vm.createContext({
+    window: { voyafundraUX: { setStatus() {} } },
+    render() {},
+    supabaseClient: {
+      from(name) {
+        assert.equal(name, "trips");
+        const query = {
+          select() { return query; },
+          eq() { return query; },
+          async order() {
+            if (options.onRead) options.onRead(ctx);
+            if (options.readError) return { data: null, error: Error("Cloud unavailable") };
+            return { data: remote, error: null };
+          }
+        };
+        return query;
+      }
+    }
+  });
+  vm.runInContext(`
+    let trips = [{ id: "trip-a", name: "Unsaved local edit" }];
+    let cloudTripVersions = new Map([["trip-a", "2026-10-31T20:00:00Z"]]);
+    let cloudTripRevisions = new Map([["trip-a", 1]]);
+    let cloudUnsavedTripIds = new Set(["trip-a"]);
+    let cloudTripSaveSequence = new Map([["trip-a", 2]]);
+    let cloudWriteQueue = Promise.reject(new Error("Previous conflict"));
+    cloudWriteQueue.catch(() => {});
+    let cloudSaveError = Error("Previous conflict");
+    let cloudReady = true;
+    let cloudUserId = "user-1";
+    let cloudEpoch = 1;
+    let cloudWritesPending = 0;
+    let cloudWriteGeneration = 7;
+    let cloudRecoveryPendingDrafts = [];
+    let cloudRecoveryReadError = null;
+    let cloudRestoredDrafts = new Map();
+    let cloudRecoveryStorageFaults = new Set();
+    let selectedTripId = "trip-a";
+    let currentView = "detail";
+  ` + codeUnderTest, ctx);
+  async function run(discardUnsaved = false) {
+    ctx.discardUnsavedValue = discardUnsaved;
+    return vm.runInContext(
+      "refreshCloudTripsSafely('user-1', { discardUnsaved: discardUnsavedValue })",
+      ctx
+    );
+  }
+  return { ctx, run };
+}
+
+test("regular refresh blocks unconfirmed edits and preserves local trip", async () => {
+  const { ctx, run } = createSession();
+  await assert.rejects(run(), /resolve unsaved changes/);
+  assert.equal(vm.runInContext("trips[0].name", ctx), "Unsaved local edit");
+  assert.equal(vm.runInContext("cloudUnsavedTripIds.size", ctx), 1);
+});
+
+test("explicit discard refresh loads the cloud version and clears old error", async () => {
+  const { ctx, run } = createSession();
+  assert.equal(await run(true), true);
+  assert.equal(vm.runInContext("trips[0].name", ctx), "Newer cloud copy");
+  assert.equal(vm.runInContext("cloudUnsavedTripIds.size", ctx), 0);
+  assert.equal(vm.runInContext("cloudSaveError === null", ctx), true);
+  assert.equal(vm.runInContext("cloudTripSaveSequence.size", ctx), 0);
+  await vm.runInContext("cloudWriteQueue", ctx);
+});
+
+test("failed cloud read must not discard unsaved edits or errors", async () => {
+  const { ctx, run } = createSession({ readError: true });
+  await assert.rejects(run(true), /Could not refresh trips/);
+  assert.equal(vm.runInContext("trips[0].name", ctx), "Unsaved local edit");
+  assert.equal(vm.runInContext("cloudUnsavedTripIds.size", ctx), 1);
+  assert.equal(vm.runInContext("cloudSaveError !== null", ctx), true);
+});
+
+test("new write during refresh cancels the discard", async () => {
+  const { ctx, run } = createSession({
+    onRead(ctx) { vm.runInContext("cloudWriteGeneration += 1", ctx); }
+  });
+  await assert.rejects(run(true), /changed while refreshing/);
+  assert.equal(vm.runInContext("trips[0].name", ctx), "Unsaved local edit");
+});
+
+test("recovery UI requires explicit confirmation and offers backup first", () => {
+  const html = fs.readFileSync(path.resolve(__dirname, "../index.html"), "utf8");
+  for (const id of ["reviewCloudIssueBtn", "cloudRecoveryPanel", "downloadRecoveryBackupBtn",
+    "acknowledgeRecoveryDiscard", "discardRecoveryBtn"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+  assert.match(ui, /acknowledgeDiscard\.checked/);
+  assert.match(ui, /window\.confirm\(/);
+  assert.match(ui, /getCloudRecoverySnapshot/);
+  assert.match(ui, /refreshCloudTripsSafely\(currentId, \{ discardUnsaved: true \}\)/);
+});
+````````
+
+### SOURCE: `tests/cloud-write.test.cjs`
+
+Source Git blob: `b935d1e57113ca982a8b89432e7e580321e134dd` · 7341 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+
+// Behavioral tests for the app's guarded per-trip storage function.
+// Run it with a tiny in-memory PostgREST-style adapter; no Supabase test
+// credentials or production data are required.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(path.resolve(__dirname, "../app.js"), "utf8");
+const start = source.indexOf("function saveTrips(tripId, options = {}) {");
+const end = source.indexOf("\n/**\n * Wait for pending cloud saves.", start);
+assert.ok(start >= 0 && end > start, "Save function must be present");
+
+function fakeDatabase(initial) {
+  const records = new Map(initial.map((row) => [row.id, { ...row }]));
+  const calls = [];
+  return {
+    records, calls,
+    from(table) {
+      assert.equal(table, "trips");
+      let operation, payload;
+      const filters = {};
+      const query = {
+        insert(row) { operation = "insert"; payload = row; return query; },
+        update(row) { operation = "update"; payload = row; return query; },
+        delete() { operation = "delete"; return query; },
+        eq(field, value) { filters[field] = value; return query; },
+        async select() {
+          calls.push({ operation, filters: { ...filters } });
+          if (operation === "insert") {
+            if (records.has(payload.id)) return { data: null, error: Error("duplicate") };
+            const item = { ...payload, updated_at: "2026-11-01T00:00:00.000Z", revision: 1 };
+            records.set(item.id, item);
+            return { data: [{ updated_at: item.updated_at, revision: item.revision }], error: null };
+          }
+          const row = records.get(filters.id);
+          const matched = row && Object.entries(filters)
+            .every(([key, value]) => row[key] === value);
+          if (!matched) return { data: [], error: null };
+          if (operation === "update") {
+            const next = { ...row, ...payload, revision: row.revision + 1,
+              updated_at: new Date(Date.parse(row.updated_at) + 1000).toISOString() };
+            records.set(row.id, next);
+            return { data: [{ updated_at: next.updated_at, revision: next.revision }], error: null };
+          }
+          if (operation === "delete") {
+            records.delete(row.id);
+            return { data: [{ id: row.id }], error: null };
+          }
+          throw Error("Unexpected database operation");
+        },
+      };
+      return query;
+    },
+  };
+}
+
+function setup({ rows = [], trips = [] } = {}) {
+  const db = fakeDatabase(rows);
+  const alerts = [];
+  const context = vm.createContext({
+    db, trips, alerts, supabaseClient: db,
+    notify(message) { alerts.push(message); },
+    window: { voyafundraUX: { setStatus() {} }, voyafundraDrafts: { record() { return "token"; }, forget() { return true; } } },
+    console: { log() {}, error() {} },
+  });
+  const setupCode = `
+    let cloudReady = true;
+    let cloudUserId = "test-user";
+    let cloudEpoch = 1;
+    let cloudTripVersions = new Map(Array.from(db.records.entries(), ([id, row]) => [id, row.updated_at]));
+    let cloudTripRevisions = new Map(Array.from(db.records.entries(), ([id, row]) => [id, row.revision]));
+    let cloudWriteQueue = Promise.resolve();
+    let cloudWritesPending = 0;
+    let cloudSaveError = null;
+    let cloudUnsavedTripIds = new Set();
+    let cloudTripSaveSequence = new Map();
+    let cloudWriteGeneration = 0;
+    let cloudRecoveryPendingDrafts = [];
+    let cloudRecoveryReadError = null;
+    let cloudRestoredDrafts = new Map();
+    let cloudRecoveryStorageFaults = new Set();
+  `;
+  vm.runInContext(setupCode + source.slice(start, end), context);
+  return { db, alerts, context,
+    save(id, options) {
+      context.targetId = id;
+      context.targetOptions = options || {};
+      return vm.runInContext("saveTrips(targetId, targetOptions)", context);
+    },
+  };
+}
+
+const baseTime = "2026-10-01T00:00:00.000Z";
+function row(id, name, updated_at = baseTime) {
+  return { id, user_id: "test-user", updated_at, revision: updated_at === baseTime ? 1 : 2, trip_data: { id, name } };
+}
+
+test("updating one trip does not overwrite or delete another trip", async () => {
+  const env = setup({
+    rows: [row("a", "original"), row("b", "untouched")],
+    trips: [{ id: "a", name: "edited" }, { id: "b", name: "old local" }],
+  });
+  assert.equal(await env.save("a"), true);
+  assert.equal(env.db.records.get("a").trip_data.name, "edited");
+  assert.equal(env.db.records.get("b").trip_data.name, "untouched");
+  assert.deepEqual(env.db.calls.map((c) => c.operation), ["update"]);
+  assert.equal(env.db.calls[0].filters.revision, 1);
+});
+
+test("stale edit is rejected instead of overwriting newer cloud data", async () => {
+  const env = setup({ rows: [row("a", "PC edit", "2026-11-01T10:00:00.000Z")],
+    trips: [{ id: "a", name: "phone edit" }] });
+  vm.runInContext(`cloudTripVersions.set("a", "${baseTime}");cloudTripRevisions.set("a", 1)`, env.context);
+  await assert.rejects(env.save("a"), /changed on another device/);
+  assert.equal(env.db.records.get("a").trip_data.name, "PC edit");
+  assert.equal(env.context.alerts.length, 1);
+});
+
+test("new trip uses insert and cannot overwrite an existing record", async () => {
+  const env = setup({ rows: [row("a", "other")],
+    trips: [{ id: "a", name: "other" }, { id: "new", name: "first trip" }] });
+  assert.equal(await env.save("new"), true);
+  assert.equal(env.db.records.get("a").trip_data.name, "other");
+  assert.equal(env.db.records.get("new").trip_data.name, "first trip");
+  assert.deepEqual(env.db.calls.map((c) => c.operation), ["insert"]);
+});
+
+test("explicit delete targets one row with the version condition", async () => {
+  const env = setup({ rows: [row("a", "delete me"), row("b", "keep me")],
+    trips: [ { id: "a", name: "delete me" }, { id: "b", name: "keep me" } ] });
+  assert.equal(await env.save("a", { deleteTrip: true }), true);
+  assert.equal(env.db.records.has("a"), false);
+  assert.equal(env.db.records.has("b"), true);
+  assert.deepEqual(env.db.calls.map((c) => c.operation), ["delete"]);
+  assert.equal(env.db.calls[0].filters.id, "a");
+  assert.equal(env.db.calls[0].filters.revision, 1);
+});
+
+test("stale delete is rejected and retains the cloud trip", async () => {
+  const env = setup({ rows: [row("a", "newer", "2026-11-01T10:00:00.000Z")],
+    trips: [{ id: "a", name: "older" }] });
+  vm.runInContext(`cloudTripVersions.set("a", "${baseTime}");cloudTripRevisions.set("a", 1)`, env.context);
+  await assert.rejects(env.save("a", { deleteTrip: true }), /changed on another device/);
+  assert.equal(env.db.records.get("a").trip_data.name, "newer");
+});
+
+test("no trip ID means no database write", () => {
+  const env = setup({ rows: [row("a", "unchanged")], trips: [] });
+  assert.equal(env.save(), false);
+  assert.equal(env.db.calls.length, 0);
+});
+
+test("no whole-collection upsert or inferred deletion remains", () => {
+  const saveCode = source.slice(start, end);
+  assert.doesNotMatch(saveCode, /\.upsert\(/);
+  assert.doesNotMatch(saveCode, /deletedIds|\.in\("id"/);
+  assert.match(saveCode, /\.eq\("revision", previousRevision\)/);
+  assert.match(source, /if \(options\.deleteTrip\)/);
+  assert.match(source, /pending\.then\(\(confirmed\)/);
+});
+````````
+
+### SOURCE: `tests/conflict-recovery.test.cjs`
+
+Source Git blob: `a498d6ece434602a314bd7837252f410e0a9e40d` · 9051 original UTF-8 bytes.
+
+````````javascript
+"use strict";
+const test = require("node:test"), assert = require("node:assert/strict");
+const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+const root = path.resolve(__dirname, "..");
+const source = fs.readFileSync(path.join(root, "conflict-recovery.js"), "utf8");
+const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const ui = fs.readFileSync(path.join(root, "experience.js"), "utf8");
+
+const row = (id, name, timestamp = "2026-11-01T01:00:00.000Z") =>
+  ({ id, user_id: "user-1", updated_at: timestamp,
+     revision: timestamp === "2026-11-01T01:00:00.000Z" ? 1 : 2,
+     trip_data: { id, name, budget: 100, options: [], savings: [] } });
+
+function setup({ remote = [row("a", "PC copy")],
+  local = [{ id: "a", name: "Phone edit", budget: 150, options: [], savings: [] }],
+  pending = ["a"] } = {}) {
+  const records = new Map(remote.map(r => [r.id, JSON.parse(JSON.stringify(r))]));
+  const calls = [];
+  const client = {
+    from(name) {
+      assert.equal(name, "trips");
+      const filter = {};
+      let action = "read", payload;
+      const query = {
+        eq(k,v) { filter[k]=v; return query; },
+        update(body) { action="update"; payload=body; return query; },
+        insert(body) { action="insert"; payload=body; return query; },
+        select() {
+          if (action === "insert") {
+            calls.push({ action, id:payload.id });
+            if (records.has(payload.id)) {
+              return Promise.resolve({ data:null, error:Error("duplicate trip") });
+            }
+            const inserted={ ...JSON.parse(JSON.stringify(payload)),
+              updated_at:"2026-11-08T00:00:00.000Z", revision:1 };
+            records.set(payload.id,inserted);
+            return Promise.resolve({ data:[{updated_at:inserted.updated_at,revision:inserted.revision}],error:null });
+          }
+          if (action !== "update") return query;
+          calls.push({ action, ...filter });
+          const stored = records.get(filter.id);
+          if (!stored || Object.entries(filter).some(([k,v]) => stored[k]!==v)) {
+            return Promise.resolve({ data:[], error:null });
+          }
+          const changed = { ...stored, ...JSON.parse(JSON.stringify(payload)),
+            revision:stored.revision + 1,
+            updated_at:new Date(Date.parse(stored.updated_at)+1000).toISOString() };
+          records.set(stored.id, changed);
+          return Promise.resolve({ data:[{updated_at:changed.updated_at,revision:changed.revision}],error:null });
+        },
+        async maybeSingle() {
+          calls.push({ action:"read",...filter });
+          const stored=records.get(filter.id);
+          return { data:stored && stored.user_id===filter.user_id
+            ? JSON.parse(JSON.stringify(stored)) : null, error:null };
+        },
+      };
+      return query;
+    }
+  };
+  const ctx=vm.createContext({
+    window:{voyafundraUX:{setStatus() {}},voyafundraDrafts:{forget() { return true; }, readEntry() { return { token: "review-token" }; }}},
+    navigator:{onLine:true},supabaseClient:client,
+    initialLocal:local, initialPending:pending, Date, render() {}
+  });
+  const globals=[
+    'let trips=JSON.parse(JSON.stringify(initialLocal));',
+    'let cloudReady=true, cloudUserId="user-1", cloudEpoch=1;',
+    'let cloudTripVersions=new Map([["a","2026-10-01T01:00:00.000Z"]]);',
+    'let cloudTripRevisions=new Map([["a",1]]);',
+    'let cloudUnsavedTripIds=new Set(initialPending);',
+    'let cloudTripSaveSequence=new Map([["a",1]]);',
+    'let cloudWriteGeneration=5, cloudWritesPending=0;',
+    'let cloudSaveError=Error("conflict");',
+    'let cloudRestoredDrafts=new Map();let cloudRecoveryStorageFaults=new Set();',
+    'let cloudWriteQueue=Promise.reject(Error("conflict")); cloudWriteQueue.catch(()=>{});',
+    'let selectedTripId="a";'
+  ].join("\n");
+  vm.runInContext(globals+"\n"+source,ctx);
+  return {ctx, api:ctx.window.voyafundraConflicts, records, calls};
+}
+
+test("comparison is read-only and preserves both versions",async()=>{
+  const x=setup(), prev=JSON.stringify(x.records.get("a"));
+  const v=await x.api.review("a");
+  assert.equal(v.remote.name,"PC copy");
+  assert.equal(v.local.name,"Phone edit");
+  assert.equal(JSON.stringify(x.records.get("a")),prev);
+  assert.equal(x.calls.filter(c=>c.action==="update").length,0);
+});
+
+test("accepting cloud resolves only selected trip",async()=>{
+  const x=setup({remote:[row("a","PC copy"),row("b","Other cloud")],
+    local:[{id:"a",name:"Phone edit"},{id:"b",name:"Pending other"}],pending:["a","b"]});
+  const v=await x.api.review("a");
+  assert.equal(await x.api.useCloud(v),true);
+  assert.equal(vm.runInContext('trips.find(t=>t.id==="a").name',x.ctx),"PC copy");
+  assert.equal(vm.runInContext('trips.find(t=>t.id==="b").name',x.ctx),"Pending other");
+  assert.equal(vm.runInContext('cloudUnsavedTripIds.has("b")',x.ctx),true);
+  assert.equal(x.calls.filter(c=>c.action==="update").length,0);
+});
+
+test("user-approved local version uses atomic server revision condition",async()=>{
+  const x=setup({remote:[row("a","PC copy"),row("b","Other cloud")]});
+  const v=await x.api.review("a");
+  assert.equal(await x.api.useLocal(v),true);
+  assert.equal(x.records.get("a").trip_data.name,"Phone edit");
+  assert.equal(x.records.get("b").trip_data.name,"Other cloud");
+  const writes=x.calls.filter(c=>c.action==="update");
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].revision,v.revision);
+  assert.equal(vm.runInContext('cloudUnsavedTripIds.size',x.ctx),0);
+});
+
+test("newer cloud changes reject stale local overwrite",async()=>{
+  const x=setup(), v=await x.api.review("a");
+  x.records.set("a",row("a","More recent", "2026-11-01T02:00:00.000Z"));
+  await assert.rejects(x.api.useLocal(v),/Cloud changed again/);
+  assert.equal(x.records.get("a").trip_data.name,"More recent");
+  assert.equal(vm.runInContext('trips[0].name',x.ctx),"Phone edit");
+  assert.equal(vm.runInContext('cloudUnsavedTripIds.has("a")',x.ctx),true);
+});
+
+test("newer cloud changes reject stale cloud acceptance",async()=>{
+  const x=setup(), v=await x.api.review("a");
+  x.records.set("a",row("a","More recent", "2026-11-01T02:00:00.000Z"));
+  await assert.rejects(x.api.useCloud(v),/Cloud version changed again/);
+  assert.equal(vm.runInContext('trips[0].name',x.ctx),"Phone edit");
+});
+
+test("new local edit and account switch invalidate an old comparison",async()=>{
+  const x=setup(), v=await x.api.review("a");
+  vm.runInContext('trips[0].budget=180',x.ctx);
+  await assert.rejects(x.api.useCloud(v),/Local trip changed/);
+  vm.runInContext('cloudUserId="other-user"',x.ctx);
+  await assert.rejects(x.api.useLocal(v),/The trip or account changed|no longer has an unresolved save/);
+});
+
+test("deleted cloud trip cannot be silently recreated by overwrite",async()=>{
+  const x=setup({remote:[]}), v=await x.api.review("a");
+  assert.equal(v.remote,null);
+  await assert.rejects(x.api.useLocal(v),/deleted or is missing/);
+  assert.equal(x.records.size,0);
+});
+
+
+test("explicit restoration may insert a truly new trip without an upsert",async()=>{
+  const x=setup({remote:[]});
+  vm.runInContext('cloudRestoredDrafts.set("a",{baseVersion:null});cloudTripVersions.delete("a");',x.ctx);
+  const review=await x.api.review("a");
+  assert.equal(review.remote,null);
+  assert.equal(await x.api.useLocal(review),true);
+  assert.equal(x.records.get("a").trip_data.name,"Phone edit");
+  assert.equal(x.calls.filter(c=>c.action==="insert").length,1);
+  assert.equal(vm.runInContext('cloudUnsavedTripIds.size',x.ctx),0);
+});
+
+test("an interrupted new trip cannot overwrite a concurrent insert",async()=>{
+  const x=setup({remote:[]});
+  vm.runInContext('cloudRestoredDrafts.set("a",{baseVersion:null});cloudTripVersions.delete("a");',x.ctx);
+  const review=await x.api.review("a");
+  x.records.set("a",row("a","Other device created trip"));
+  await assert.rejects(x.api.useLocal(review),/duplicate trip/);
+  assert.equal(x.records.get("a").trip_data.name,"Other device created trip");
+  assert.equal(vm.runInContext('cloudUnsavedTripIds.has("a")',x.ctx),true);
+});
+
+test("accepting cloud version passes its original journal token for safe cleanup",async()=>{
+  const x=setup();
+  const tokens=[];
+  x.ctx.window.voyafundraDrafts.forget=(_,__,token)=>{
+    tokens.push(token);
+    return true;
+  };
+  const v=await x.api.review("a");
+  await x.api.useCloud(v);
+  assert.deepEqual(tokens,["review-token"]);
+});
+
+test("review UI presents user-confirmed choices, never automatic merge",()=>{
+  for(const id of ["cloudConflictTripSelect","compareCloudTripBtn",
+    "cloudConflictComparison","acceptCloudTripBtn","acceptLocalTripBtn",
+    "acknowledgeConflictChoice"]) assert.match(html,new RegExp('id="'+id+'"'));
+  assert.match(ui,/acknowledgeConflict\.checked/);
+  assert.match(ui,/window\.confirm\(warning\)/);
+  assert.match(ui,/voyafundraConflicts\.review/);
+  assert.match(ui,/voyafundraConflicts\.useCloud/);
+  assert.match(ui,/voyafundraConflicts\.useLocal/);
+  assert.match(html,/src="conflict-recovery\.js"/);
+});
+````````
