@@ -655,7 +655,8 @@
     target.className="vf2-print-target";
     const info=report(trip);
     target.innerHTML='<h1>'+h(trip.name)+'</h1><p>'+
-      h(trip.destination)+' · '+h(trip.departure)+' to '+h(trip.returnDate)+'</p>'+
+      [trip.destination,core().tripDateRange(trip.departure,trip.returnDate)]
+        .filter(Boolean).map(h).join(' · ')+'</p>'+
       '<h2>Financial summary</h2><p>Budget: '+h(m(trip.budget))+
       ' · Saved: '+h(m(info.savings.totalSaved))+
       ' · MVR cash: '+h(m(info.usdWallet.mvrAvailable))+

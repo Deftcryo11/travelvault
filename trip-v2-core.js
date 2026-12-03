@@ -277,10 +277,18 @@
     if(/^[\s]*[=+@-]/.test(valueText))valueText="'"+valueText;
     return '"'+valueText.replace(/"/g,'""')+'"';
   }
+  // Readable trip date range for reports; never prints empty "to" gaps.
+  function tripDateRange(departure,returnDate){
+    const dep=String(departure||"").trim(),ret=String(returnDate||"").trim();
+    if(dep&&ret)return dep+" to "+ret;
+    if(dep)return "Departs "+dep;
+    if(ret)return "Returns "+ret;
+    return "Dates not set";
+  }
   window.voyafundraV2Core={
     CATEGORIES,KINDS,STATUSES,expenseInput,itineraryInput,
     saverForecast,usdPurchaseInput,usdSavingsWallet,ensureUsdSavingsCovered,
     expenseSummary,categoryBudgets,groupItinerary,
-    checklistUpcoming,dateValid,localDate,csvSafe,round
+    checklistUpcoming,dateValid,localDate,csvSafe,round,tripDateRange
   };
 })();

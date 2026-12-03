@@ -139,3 +139,13 @@ test("recovery reuses the same expense and itinerary record identifiers",()=>{
   assert.match(fs.readFileSync(path.join(root,"app.js"),"utf8"),
     /Wait for the current expense or itinerary save to finish/);
 });
+
+test("trip date range never prints empty date gaps in reports",()=>{
+ assert.equal(c.tripDateRange("2027-01-12","2027-01-20"),"2027-01-12 to 2027-01-20");
+ assert.equal(c.tripDateRange("2027-01-12",""),"Departs 2027-01-12");
+ assert.equal(c.tripDateRange(undefined,"2027-01-20"),"Returns 2027-01-20");
+ assert.equal(c.tripDateRange("",null),"Dates not set");
+ const v2=fs.readFileSync(path.join(root,"trip-v2.js"),"utf8");
+ assert.match(v2,/core\(\)\.tripDateRange\(trip\.departure,trip\.returnDate\)/);
+ assert.doesNotMatch(v2,/h\(trip\.departure\)\+' to '\+h\(trip\.returnDate\)/);
+});

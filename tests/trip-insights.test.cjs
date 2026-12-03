@@ -150,3 +150,23 @@ test("international and weekend templates add tasks without duplicating existing
  assert.equal(submit({taskTemplate:"Weekend getaway"}),true);
  assert.ok(t.checklist.some(x=>x.title==="Pack essentials"));
 });
+
+test("checklist meta line separates priority from due or overdue date", () => {
+  const previous = ctx.window.voyafundraV2Core;
+  ctx.window.voyafundraV2Core = { localDate: () => "2026-12-03" };
+  try {
+    const html = ui.renderChecklist({ ...trip, checklist: [
+      { id:"t1", title:"Passport", done:false, dueDate:"2026-12-01",
+        category:"Documents", priority:"High" },
+      { id:"t2", title:"Pack", done:false, dueDate:"2026-12-20",
+        category:"Packing", priority:"Low" },
+      { id:"t3", title:"No date", done:false, dueDate:"" }
+    ] });
+    assert.match(html, /Documents · High priority · Overdue: 2026-12-01<\/small>/);
+    assert.match(html, /Packing · Low priority · Due: 2026-12-20<\/small>/);
+    assert.match(html, /Preparation · Normal priority<\/small>/);
+    assert.doesNotMatch(html, /priority<\/small><small>/);
+  } finally {
+    ctx.window.voyafundraV2Core = previous;
+  }
+});

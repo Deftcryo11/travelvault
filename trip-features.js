@@ -151,10 +151,10 @@
           (item.done ? '✓' : '') + '</button>' +
           '<div class="checklist-task-copy"><strong>' + h(item.title) + '</strong>' +
           '<small>' + h(item.category || 'Preparation') + ' · ' +
-          h(item.priority || 'Normal') + ' priority</small>' +
-          (item.dueDate ? '<small>' +
+          h(item.priority || 'Normal') + ' priority' +
+          (item.dueDate ? ' · ' +
             (!item.done && item.dueDate < today ? 'Overdue: ' : 'Due: ') +
-            h(item.dueDate) + '</small>' : '') +
+            h(item.dueDate) : '') + '</small>' +
           '</div><div class="inline-actions">' +
           '<button type="button" class="btn-link" data-action="checklist-edit" data-id="' +
           h(item.id) + '">Edit</button>' +
